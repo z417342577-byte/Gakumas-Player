@@ -553,17 +553,17 @@ body.sandbox-home-page {
   .sandbox-event-hook { width: 118px; }
 }
 
-.sandbox-phone { position: absolute; inset: 0; z-index: 96; display: grid; place-items: center; padding: 18px 14px; background: rgba(12, 10, 18, .72); }
+.sandbox-phone { position: absolute; inset: 0; z-index: 96; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); place-items: center; padding: 18px 14px; background: rgba(12, 10, 18, .72); overflow: hidden; overscroll-behavior: contain; }
 .sandbox-phone[hidden] { display: none; }
-.sandbox-phone-bezel { width: min(100%, 360px); height: min(100%, 680px); display: flex; padding: 12px; border: 2px solid rgba(255,255,255,.14); border-radius: 36px; background: linear-gradient(165deg, #2a2633, #15121a); box-shadow: 0 28px 60px rgba(8, 6, 14, .45); position: relative; }
+.sandbox-phone-bezel { width: min(100%, 360px); height: min(100%, 680px); min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; display: flex; padding: 12px; border: 2px solid rgba(255,255,255,.14); border-radius: 36px; background: linear-gradient(165deg, #2a2633, #15121a); box-shadow: 0 28px 60px rgba(8, 6, 14, .45); position: relative; }
 .sandbox-phone-notch { position: absolute; top: 12px; left: 50%; width: 86px; height: 18px; transform: translateX(-50%); border-radius: 0 0 14px 14px; background: #0f0d14; z-index: 2; }
-.sandbox-phone-screen { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 26px; background: #f6f3ef; color: #1b1b1b; }
+.sandbox-phone-screen { flex: 1; width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 26px; background: #f6f3ef; color: #1b1b1b; }
 .sandbox-phone-status { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 8px 16px 0; font-size: 11px; font-weight: 700; }
 .sandbox-phone-status.is-line { color: #08301a; background: #06c755; }
 .sandbox-phone-status.is-music { color: #fff; background: #111; }
 .sandbox-phone-status-icons { display: flex; gap: 4px; align-items: center; }
 .sandbox-phone-status-icons i, .sandbox-phone-status-icons b { display: block; width: 10px; height: 8px; border-radius: 2px; background: currentColor; }
-.sandbox-phone-home, .sandbox-phone-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sandbox-phone-home, .sandbox-phone-page { flex: 1; width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sandbox-phone-home { padding: 8px 16px 10px; background: radial-gradient(circle at 18% 12%, rgba(255,255,255,.8), transparent 32%), radial-gradient(circle at 80% 18%, rgba(255,200,220,.45), transparent 28%), linear-gradient(165deg, #f7f2ff, #eef6ff 46%, #fff6ef); }
 .sandbox-phone-date { margin: 0; font-size: 12px; font-weight: 700; color: rgba(17,17,17,.62); }
 .sandbox-phone-greeting { margin: 2px 0 12px; font-size: 22px; font-weight: 800; }
@@ -574,12 +574,13 @@ body.sandbox-home-page {
 .sandbox-phone-app-badge { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 6px 12px rgba(40, 30, 20, .12); }
 .sandbox-phone-app.is-empty { opacity: .45; pointer-events: none; }
 .sandbox-phone-app.is-empty .sandbox-phone-app-badge { background: rgba(255,255,255,.7); color: #888; }
-.sandbox-phone-bar { flex: 0 0 auto; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; min-height: 42px; padding: 0 8px; background: #fff; }
-.sandbox-phone-bar h2 { margin: 0; font-size: 15px; text-align: center; }
+.sandbox-phone-bar { flex: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-width: 0; min-height: 42px; padding: 0 8px; background: #fff; }
+.sandbox-phone-bar h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; text-align: center; }
 .sandbox-phone-bar button, .sandbox-phone-now button, .sandbox-phone-composer button, .sandbox-phone-close { border: 0; border-radius: 999px; background: #f1ebe3; color: #3d342c; font: inherit; font-size: 12px; cursor: pointer; }
 .sandbox-phone-bar button { padding: 4px 8px; }
-.sandbox-phone-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
-.sandbox-phone-row, .sandbox-phone-track { display: grid; width: 100%; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 6px; padding: 10px; border: 0; border-radius: 14px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.sandbox-phone-body { flex: 1; width: 100%; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
+.sandbox-phone-row, .sandbox-phone-track { display: grid; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; margin-bottom: 6px; padding: 10px; border: 0; border-radius: 14px; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+.sandbox-phone-row > *, .sandbox-phone-track > * { min-width: 0; }
 .sandbox-phone-row span, .sandbox-phone-track span { grid-column: 1 / -1; color: #80756c; font-size: 11px; }
 .sandbox-phone-row strong, .sandbox-phone-track strong { font-size: 13px; }
 .sandbox-phone-track em { color: #c45b78; font-style: normal; font-size: 11px; }
@@ -592,7 +593,8 @@ body.sandbox-home-page {
 .sandbox-phone-composer input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 0; border-radius: 999px; background: #f4f1ec; font: inherit; }
 .sandbox-phone-composer button { padding: 0 12px; background: #06c755; color: #fff; }
 .sandbox-phone-composer .sandbox-phone-dispatch { background: #d7874f; font-size: 11px; white-space: nowrap; }
-.sandbox-phone-now { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; padding: 8px; background: #17171c; color: #fff; }
+.sandbox-phone-now { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; min-width: 0; padding: 8px; background: #17171c; color: #fff; }
+.sandbox-phone-now > div { min-width: 0; }
 .sandbox-phone-now strong, .sandbox-phone-now span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sandbox-phone-now span { color: rgba(255,255,255,.68); font-size: 10px; }
 .sandbox-phone-now button { padding: 6px 8px; background: #2c2c34; color: #fff; }

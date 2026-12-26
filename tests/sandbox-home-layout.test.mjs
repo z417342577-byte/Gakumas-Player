@@ -101,3 +101,15 @@ test('settings markup exposes a saved horizontal dialogue font-size control', ()
   assert.match(html, /id="sandboxDialogueFontSizeValue"/);
   assert.match(html, /sandbox-home\.js\?v=[^"']+/);
 });
+
+test('phone overlay constrains wide LINE, music and feed pages to the viewport', () => {
+  const css = fs.readFileSync(new URL('../sandbox-home.css', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../sandbox-home.html', import.meta.url), 'utf8');
+
+  assert.match(css, /\.sandbox-phone\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)[^}]*overflow:\s*hidden/);
+  assert.match(css, /\.sandbox-phone-bezel\s*\{[^}]*min-width:\s*0[^}]*min-height:\s*0/);
+  assert.match(css, /\.sandbox-phone-screen\s*\{[^}]*min-width:\s*0[^}]*min-height:\s*0/);
+  assert.match(css, /\.sandbox-phone-home,\s*\.sandbox-phone-page\s*\{[^}]*min-width:\s*0[^}]*overflow:\s*hidden/);
+  assert.match(css, /\.sandbox-phone-body\s*\{[^}]*overflow-x:\s*hidden/);
+  assert.match(html, /sandbox-home\.css\?v=20261227-phone-overlay-fix-v1/);
+});

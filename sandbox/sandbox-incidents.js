@@ -43,7 +43,7 @@ const SLOT_COUNT = 4;
 
 export const DEFAULT_ROSTER = Object.freeze([
   '藤田琴音', '月村手毬', '花海咲季', '紫云清夏', '葛城莉莉娅', '筱泽广',
-  '花海佑芽', '秦谷美铃', '仓本千奈', '十王星南', '雨夜燕', '有村麻央', '姬崎莉波',
+  '花海佑芽', '秦谷美铃', '仓本千奈', '十王星南', '雨夜燕', '有村麻央', '姬崎莉波', '冰渡香名江',
 ]);
 
 function text(value, max = 200) {
@@ -74,6 +74,7 @@ function shortName(idolId) {
   if (name === '有村麻央') return '麻央';
   if (name === '姬崎莉波') return '莉波';
   if (name === '雨夜燕') return '燕';
+  if (name === '冰渡香名江') return '香名江';
   return name || '担当';
 }
 

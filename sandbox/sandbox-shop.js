@@ -30,6 +30,7 @@ const IDOL_SPEAKER_ALIASES = Object.freeze({
   姬崎莉波: ['姫崎莉波', 'rinami', 'hrnm', '莉波'],
   雨夜燕: ['tsubame', 'atbm', '燕'],
   贺阳燐羽: ['賀陽燐羽', 'rinha', 'krnh', '燐羽'],
+  冰渡香名江: ['hkne', 'kanae', 'hiwatari', '氷渡香名江', '香名江'],
 });
 
 function text(value, max = 200) {
@@ -43,7 +44,9 @@ function int(value, fallback = 0) {
 
 function shortName(idolId) {
   const name = text(idolId, 20);
-  return name === '藤田琴音' ? '琴音' : name || '担当';
+  if (name === '藤田琴音') return '琴音';
+  if (name === '冰渡香名江') return '香名江';
+  return name || '担当';
 }
 
 function hash(value) {

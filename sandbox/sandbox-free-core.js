@@ -68,6 +68,7 @@ export const FREE_SANDBOX_CAST = Object.freeze([
   { id: 'hmsz', name: '秦谷美铃', short: '美铃', grade: 1, classLabel: '高一·1年2组' },
   { id: 'jsna', name: '十王星南', short: '星南', grade: 3, classLabel: '高三' },
   { id: 'atbm', name: '雨夜燕', short: '燕', grade: 3, classLabel: '高三' },
+  { id: 'hkne', name: '冰渡香名江', short: '香名江', grade: 0, classLabel: '' },
 ]);
 
 const IDOL_BY_ID = new Map(FREE_SANDBOX_CAST.map((item) => [item.id, item]));
@@ -86,6 +87,9 @@ IDOL_BY_ALIAS.set('紫雲清夏', 'ssmk');
 IDOL_BY_ALIAS.set('秦谷美鈴', 'hmsz');
 IDOL_BY_ALIAS.set('倉本千奈', 'kcna');
 IDOL_BY_ALIAS.set('姫崎莉波', 'hrnm');
+IDOL_BY_ALIAS.set('氷渡香名江', 'hkne');
+IDOL_BY_ALIAS.set('kanae', 'hkne');
+IDOL_BY_ALIAS.set('hiwatari', 'hkne');
 
 export const RELATION_TIERS = Object.freeze({
   stranger: Object.freeze({ id: 'stranger', label: '初识', min: 0, cap: 20, curfewMinutes: 19 * 60 }),

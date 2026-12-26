@@ -33,7 +33,9 @@ export function clockText(minutes) {
 
 function shortName(idolId) {
   const name = String(idolId || '').trim();
-  return name === '藤田琴音' ? '琴音' : name || '担当';
+  if (name === '藤田琴音') return '琴音';
+  if (name === '冰渡香名江') return '香名江';
+  return name || '担当';
 }
 
 /** 休息日白天结束的钟点。 */

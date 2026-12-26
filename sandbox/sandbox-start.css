@@ -36,6 +36,12 @@
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 16%;
   transition: opacity .35s, transform .9s var(--gk-ease, ease);
 }
+.sh-hero-art.is-contained {
+  inset: 8% 0 auto; height: auto; aspect-ratio: 1; object-fit: contain; object-position: 50% 50%;
+  transform: scale(1.5); transform-origin: center top;
+  -webkit-mask-image: linear-gradient(#000 72%, transparent 100%); mask-image: linear-gradient(#000 72%, transparent 100%);
+}
+.sh-hero-art.is-contained.is-swapping { transform: scale(1.56); }
 .sh-hero-art.is-swapping { opacity: 0; transform: scale(1.04); }
 .sh-home-hero::after {
   content: ""; position: absolute; inset: auto 0 0; height: 46%; pointer-events: none;
@@ -181,6 +187,17 @@
 .sandbox-home-app .sh-home .sandbox-start-go small { font-size: 12px; font-weight: 700; letter-spacing: .04em; opacity: .9; }
 .sandbox-home-app .sh-home .sh-free-go { background: linear-gradient(120deg, #2fb2ef, #5b8cff 60%, #8f6cf2); box-shadow: 0 10px 22px rgba(80, 130, 255, .32); }
 .sh-pane-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; }
+.sh-cloud-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sh-cloud-btn {
+  min-height: 44px; padding: 9px 12px; border-radius: 13px; border: 1px solid rgba(138, 87, 40, .28);
+  background: rgba(255, 255, 255, .82); color: #6b4428; font: inherit; font-size: 13px; font-weight: 900;
+  letter-spacing: .04em; cursor: pointer; transition: transform .2s, background .2s, border-color .2s;
+}
+.sh-cloud-btn:hover:not(:disabled) { transform: translateY(-1px); background: #fff; border-color: rgba(138, 87, 40, .5); }
+.sh-cloud-btn.is-danger { color: #ad4038; border-color: rgba(173, 64, 56, .28); background: rgba(255, 246, 243, .9); }
+.sh-cloud-btn:disabled { opacity: .48; cursor: not-allowed; }
+.sh-cloud-status { margin: -2px 0 0; min-height: 1.5em; color: #786457; font-size: 11.5px; font-weight: 700; line-height: 1.5; text-align: center; }
+.sh-cloud-status[data-tone="error"] { color: #b13d34; }
 .sandbox-home-app .sh-home .sh-text-btn {
   justify-self: center; padding: 4px 6px; border: 0; background: none; color: #8a5728; font: inherit; font-size: 12.5px; font-weight: 800;
   text-decoration: underline; text-decoration-color: rgba(138, 87, 40, .3); text-underline-offset: 3px; cursor: pointer;
@@ -210,7 +227,12 @@
 /* ---- Narrow screens: hero becomes a banner above the panel ---- */
 @media (max-width: 860px) {
   .sandbox-home-app .sandbox-start.sh-home {
-    grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; gap: 14px; padding: 14px 14px 22px;
+    grid-template-columns: 1fr; grid-template-rows: auto auto; align-content: start; gap: 14px;
+    padding:
+      max(14px, env(safe-area-inset-top, 0px))
+      max(14px, env(safe-area-inset-right, 0px))
+      max(22px, env(safe-area-inset-bottom, 0px))
+      max(14px, env(safe-area-inset-left, 0px));
   }
   .sh-home-hero { height: 27svh; min-height: 190px; border-radius: 4px 26px 4px 26px; }
   .sh-hero-art { object-position: 50% 22%; }
@@ -232,6 +254,9 @@
   .sh-mode-tags { display: none; }
   .sh-home-pane { padding: 14px; }
   .sandbox-home-app .sh-home .sh-idol-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 340px) {
+  .sh-cloud-actions { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sh-home-hero, .sh-mode-card, .sh-home-pane, .sh-crowd-sprite { animation: none; }

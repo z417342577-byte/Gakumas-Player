@@ -10,6 +10,9 @@ import { BEAT_AUDIO_CATALOG_PATH, BEAT_AUDIO_FOLDER, BEAT_AUDIO_GROUPS, BEAT_AUD
 import { readGradioGenerationParameters, synthesizeGradio } from './irodori-gradio.mjs';
 import { loadLocalLibrary } from './local-library.mjs';
 import { handleLiveExport } from './live-export-server.mjs';
+import { createObsExportHandler } from './obs-export-server.mjs';
+import { createSyncStore } from './sync-store.mjs';
+import { handleSyncRequest } from './sync-server.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const defaultAssetRoot = path.join(root, 'assets');
@@ -20,6 +23,7 @@ const types = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -47,8 +51,33 @@ function resolveRequest(urlPath, assetRoot) {
   const relative = path.relative(root, target);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return '';
   const [section, ...segments] = relative.split(path.sep);
+  if (section === 'data') return '';
   if (section === 'assets') return path.join(assetRoot, ...segments);
   return target;
+}
+
+function normalizePublicOrigin(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  let parsed;
+  try { parsed = new URL(raw); } catch { throw new Error('GAKUMAS_PUBLIC_ORIGIN must be a valid HTTP(S) origin.'); }
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('GAKUMAS_PUBLIC_ORIGIN must contain only scheme, host and optional port.');
+  }
+  return parsed.origin;
+}
+
+function headerValue(value) {
+  return String(Array.isArray(value) ? value[0] : value || '').split(',')[0].trim();
+}
+
+function isLoopbackAddress(address) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(address || ''));
+}
+
+function normalizeUserList(value) {
+  const values = Array.isArray(value) ? value : String(value || '').split(',');
+  return new Set(values.map(item => String(item || '').trim().toLowerCase()).filter(Boolean));
 }
 
 async function serveBeatAudioCatalog(request, response, assetRoot) {
@@ -171,7 +200,6 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
     response.setHeader('Allow', 'POST');
     return jsonError(response, 405, 'Use POST for Irodori-TTS requests.');
   }
-  if (request.headers.origin !== `http://${request.headers.host}`) return jsonError(response, 403, 'Only same-origin local pages are allowed.');
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] || '')) return jsonError(response, 415, 'Expected application/json.');
   const body = await readProxyBody(request, response, 32 * 1024, 'Irodori request exceeds 32 KiB.');
   if (!body) return;
@@ -182,7 +210,7 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
   } catch {
     return jsonError(response, 400, 'Expected a valid JSON object.');
   }
-  const { input, voice, caption, port: portOverride, protocol: protocolOverride } = data ?? {};
+  const { input, voice, caption, session, requestId, port: portOverride, protocol: protocolOverride } = data ?? {};
   const port = portOverride ?? config.port;
   const protocol = protocolOverride ?? (port === config.port ? config.protocol : undefined) ?? ([7860, 7861].includes(port) ? 'gradio' : 'openai');
   if (!Number.isInteger(port) || port < 1 || port > 65535 || port === request.socket.localPort
@@ -191,7 +219,9 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
   }
   if (!check && (typeof input !== 'string' || !input.trim() || input.length > 4096
     || typeof voice !== 'string' || !voice.trim() || voice.length > 256
-    || (caption !== undefined && (typeof caption !== 'string' || caption.length > 160)))) {
+    || (caption !== undefined && (typeof caption !== 'string' || caption.length > 160))
+    || (session !== undefined && (typeof session !== 'string' || session.length > 180))
+    || (requestId !== undefined && (typeof requestId !== 'string' || requestId.length > 160)))) {
     return jsonError(response, 400, 'Expected Japanese input, a voice ID and an optional style caption.');
   }
 
@@ -200,6 +230,8 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
   const origin = `http://127.0.0.1:${port}`;
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(check ? 5000 : 320000)]);
   const authorization = config.apiKey && port === config.port ? { Authorization: `Bearer ${config.apiKey}` } : {};
+  const sessionHeader = !check && typeof session === 'string' ? session.trim() : '';
+  const requestIdHeader = !check && typeof requestId === 'string' ? requestId.trim() : '';
   try {
     if (check) {
       await verifyIrodoriApi(fetchImpl, origin, { protocol, model: config.model, authorization, signal });
@@ -213,6 +245,8 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
         'Content-Type': 'application/json',
         Accept: 'audio/wav',
         ...authorization,
+        ...(sessionHeader ? { 'X-Gakumas-Session': sessionHeader } : {}),
+        ...(requestIdHeader ? { 'X-Gakumas-Request-Id': requestIdHeader } : {}),
       },
       body: JSON.stringify({
         model: config.model,
@@ -243,7 +277,12 @@ async function proxyIrodori(request, response, fetchImpl, config, { check = fals
   }
 }
 
-export function createPlayerServer({ fetchImpl = globalThis.fetch, irodori = {}, assetRoot = defaultAssetRoot } = {}) {
+export function createPlayerServer({
+  fetchImpl = globalThis.fetch,
+  irodori = {},
+  assetRoot = defaultAssetRoot,
+  sync = {},
+} = {}) {
   const irodoriConfig = {
     port: Number(irodori.port || 7862),
     protocol: irodori.protocol || undefined,
@@ -256,15 +295,53 @@ export function createPlayerServer({ fetchImpl = globalThis.fetch, irodori = {},
   if (irodoriConfig.protocol && !['gradio', 'openai'].includes(irodoriConfig.protocol)) {
     throw new Error('IRODORI_PROTOCOL must be gradio or openai.');
   }
+  const publicOrigin = normalizePublicOrigin(sync.publicOrigin ?? process.env.GAKUMAS_PUBLIC_ORIGIN);
+  const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
+  const allowedTailscaleUsers = normalizeUserList(sync.allowedTailscaleUsers ?? process.env.GAKUMAS_ALLOWED_TAILSCALE_USER);
+  const syncStore = createSyncStore({
+    dataDir: sync.dataDir || process.env.GAKUMAS_SYNC_DATA_DIR || path.join(root, 'data', 'sync'),
+    maxSaves: Number(sync.maxSaves || process.env.GAKUMAS_SYNC_MAX_SAVES || 100),
+    maxPayloadBytes: Number(sync.maxPayloadBytes || process.env.GAKUMAS_SYNC_MAX_PAYLOAD_BYTES || 12 * 1024 * 1024),
+    backupCopies: Number(sync.backupCopies || process.env.GAKUMAS_SYNC_BACKUP_COPIES || 8),
+  });
   const serveBeatOutput = createBeatOutputHandler(assetRoot, readProxyBody);
+  const handleObsExport = createObsExportHandler({
+    root,
+    getPort: () => server.address()?.port || port,
+  });
   const server = http.createServer(async (request, response) => {
     try {
       const actualPort = server.address().port;
-      const hosts = [`127.0.0.1:${actualPort}`, `localhost:${actualPort}`];
-      if (!hosts.includes(request.headers.host)) return jsonError(response, 403, 'Only local hosts are allowed.');
-      if (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`) {
-        return jsonError(response, 403, 'Only same-origin local pages are allowed.');
+      const localHosts = new Set([`127.0.0.1:${actualPort}`, `localhost:${actualPort}`]);
+      const socketLocal = isLoopbackAddress(request.socket.remoteAddress);
+      const hostHeader = headerValue(request.headers.host).toLowerCase();
+      const forwardedHost = socketLocal ? headerValue(request.headers['x-forwarded-host']).toLowerCase() : '';
+      const forwardedProto = socketLocal ? headerValue(request.headers['x-forwarded-proto']).toLowerCase() : '';
+      const requestIdentity = socketLocal
+        ? headerValue(request.headers['tailscale-user-login'] || request.headers['tailscale-user-name']).toLowerCase()
+        : '';
+      const proxiedPrivateRequest = Boolean(socketLocal && (forwardedHost || forwardedProto || requestIdentity));
+      const effectiveHost = forwardedHost || (proxiedPrivateRequest && publicUrl ? publicUrl.host.toLowerCase() : hostHeader);
+      const effectiveProto = forwardedProto || (proxiedPrivateRequest && publicUrl ? publicUrl.protocol.slice(0, -1) : (request.socket.encrypted ? 'https' : 'http'));
+      const allowedHosts = new Set(localHosts);
+      if (publicUrl) allowedHosts.add(publicUrl.host.toLowerCase());
+      if (!allowedHosts.has(effectiveHost)) return jsonError(response, 403, 'Only local and configured private-cloud hosts are allowed.');
+      if (publicUrl && effectiveHost === publicUrl.host.toLowerCase() && effectiveProto !== publicUrl.protocol.slice(0, -1)) {
+        return jsonError(response, 403, 'Private-cloud requests must use the configured HTTPS origin.');
       }
+      const effectiveOrigin = `${effectiveProto}://${effectiveHost}`;
+      const requestOrigin = String(request.headers.origin || '');
+      if (requestOrigin && requestOrigin !== effectiveOrigin) {
+        return jsonError(response, 403, 'Only same-origin local or configured private-cloud pages are allowed.');
+      }
+      if (publicUrl && proxiedPrivateRequest) {
+        if (forwardedHost && effectiveOrigin !== publicOrigin) return jsonError(response, 403, 'Private-cloud proxy host does not match GAKUMAS_PUBLIC_ORIGIN.');
+        if (allowedTailscaleUsers.size && (!requestIdentity || !allowedTailscaleUsers.has(requestIdentity))) {
+          return jsonError(response, 401, 'This Tailscale account is not allowed to access Gakumas.');
+        }
+      }
+      const [pathname, query] = (request.url || '/').split('?');
+      if (await handleObsExport(request, response)) return;
       if (await handleLiveExport(request, response, { root, port: actualPort, ffmpegPath: process.env.FFMPEG_PATH || 'ffmpeg' })) return;
       if (localLibrary) {
         try {
@@ -282,7 +359,9 @@ export function createPlayerServer({ fetchImpl = globalThis.fetch, irodori = {},
       }
       if (request.url === '/api/irodori-tts') return await proxyIrodori(request, response, fetchImpl, irodoriConfig);
       if (request.url === '/api/irodori-tts/check') return await proxyIrodori(request, response, fetchImpl, irodoriConfig, { check: true });
-      const [pathname, query] = (request.url || '/').split('?');
+      if (pathname === '/api/sync' || pathname.startsWith('/api/sync/')) {
+        if (await handleSyncRequest(request, response, { store: syncStore })) return;
+      }
       if (pathname === `/${BEAT_AUDIO_CATALOG_PATH}`) return await serveBeatAudioCatalog(request, response, assetRoot);
       if (pathname === '/api/beat-jobs' || pathname === '/api/beat-tts') return await serveBeatOutput(request, response, pathname, query);
       if (!['GET', 'HEAD'].includes(request.method)) return jsonError(response, 405, 'Use GET or HEAD for static files.');

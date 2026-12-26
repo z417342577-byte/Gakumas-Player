@@ -1,4 +1,4 @@
-import { PHONE_IDOL_PROFILES } from './sandbox-phone.js?v=20261208-phone-notify-v1';
+import { PHONE_IDOL_PROFILES } from './sandbox-phone.js?v=20261226-hkne-avatar-v1';
 import { stickerPreview } from './sandbox-stickers.js?v=20261210-sticker-limit';
 
 // 小手机收到新消息时在页面顶部弹出的横幅通知。

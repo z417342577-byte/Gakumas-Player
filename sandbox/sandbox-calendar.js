@@ -36,7 +36,9 @@ export function isRestDay(day) {
 
 function shortName(idolId) {
   const name = text(idolId, 20);
-  return name === '藤田琴音' ? '琴音' : name || '担当';
+  if (name === '藤田琴音') return '琴音';
+  if (name === '冰渡香名江') return '香名江';
+  return name || '担当';
 }
 
 /** 休息日写进 AI 上下文的强调：今天是休养和约会。不是休息日返回空字符串。 */

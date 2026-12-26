@@ -1,19 +1,22 @@
 import { listBeatJobs, loadBeatJob } from '../beat-local-jobs.js?v=20261214-browser-jobs-v1';
-import { BeatPlayerApp } from '../beat-player.js?v=20261214-editor-player-v1';
+import { BeatPlayerApp } from '../beat-player.js?v=20261226-tts-window-v1';
+import { parseBeatEditorSource, serializeBeatEditorScript } from '../beat-editor-model.js?v=20261217-beat-translation-v1';
+import { applyBeatTranslations, collectTranslationItems, fetchBeatTranslations } from '../beat-translation.js?v=20261217-beat-translation-v1';
 import { writeBeatAudioVolumes } from '../beat-audio.js';
 import { setLivePictureOptions } from '../live-portrait.js?v=20261214-editor-player-v1';
-import { createLocalChatBridge, normalizeChatReply, playerChatScene } from '../beat-chat.js?v=20261215-thought-sig-v1';
-import { createChatMemoryPanel } from './chat-memory-panel.js?v=20261107-chat-memory-v1';
+import { createLocalChatBridge, normalizeChatReply, playerChatScene } from '../beat-chat.js?v=20261217-bilingual-dialogue-v1';
+import { createChatMemoryPanel } from './chat-memory-panel.js?v=20261226-private-cloud-v1';
 import { mountResourceMonitor } from '../resource-monitor.js?v=20261108-resource-monitor-v1';
 import { loadTavernWorldbook } from '../worldbook-scan.js?v=20261024-worldbook-v1';
-import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=irodori-tts-v1';
-import { createIrodoriSpeech, IRODORI_CHARACTERS, readIrodoriConnection, readIrodoriVoices, saveIrodoriConnection, saveIrodoriVoices } from '../irodori-tts.js?v=irodori-connection-v1';
+import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261226-private-cloud-v1';
+import { createIrodoriSpeech, IRODORI_CHARACTERS, readIrodoriConnection, readIrodoriVoices, saveIrodoriConnection, saveIrodoriVoices } from '../irodori-tts.js?v=20261226-tts-cancel-v1';
 import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from '../sandbox/sandbox-chat.js?v=20261216-gemini-toggle-v1';
 import { aaLevel } from '../gakumas-aa.js?v=20261105-aa-level-v1';
 import { SANDBOX_PICTURE_KEY, normalizeSandboxPicture } from '../sandbox/sandbox-picture.js?v=20261214-editor-player-v1';
-import { buildWeirdContinuationPrompt, buildWeirdScriptPrompt, compactGeneratedBeatStaging, extractClosedBeatScript, normalizeWeirdLanguage, prepareDirectBeatScript, prepareGeneratedJapaneseScript, stripProducerTts, WEIRD_SCRIPT_MODE } from '../sandbox/sandbox-weird-script.js?v=20261214-editor-player-v2';
+import { buildWeirdContinuationPrompt, buildWeirdScriptPrompt, compactGeneratedBeatStaging, extractClosedBeatScript, normalizeWeirdLanguage, prepareDirectBeatScript, prepareGeneratedJapaneseScript, stripProducerTts, WEIRD_SCRIPT_MODE } from '../sandbox/sandbox-weird-script.js?v=20261217-bilingual-dialogue-v1';
 import { clearCustomBackground, loadCustomBackgroundImage, prepareCustomBackgroundFile, readCustomBackground, saveCustomBackground, setCustomBackgroundEnabled } from '../custom-background.js?v=20261112-custom-background-v3';
 import { appendBeatScript, GP_MODE, gpModeCopy, gpModeUsesAi, normalizeGpMode, readFullScriptFile, readGpDraft, summarizeBeatScript, writeGpDraft } from './gakumas-player-model.js?v=full-script-import-v1';
+import { startPrivateCloudSync } from '../private-cloud-sync.js?v=20261226-private-cloud-v1';
 
 const field = id => document.getElementById(id);
 const volumeInputs = document.querySelectorAll('[data-beat-volume]');
@@ -53,13 +56,49 @@ function writeOutputLanguage(lang) {
   try { localStorage.setItem(OUTPUT_LANGUAGE_KEY, normalizeWeirdLanguage(lang)); } catch {}
 }
 
-const localPlayer = location.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname);
+const playerLoopbackHost = ['127.0.0.1', 'localhost'].includes(String(location.hostname || '').toLowerCase());
+const privateCloudHost = location.protocol === 'https:' && (playerLoopbackHost || /\.ts\.net$/i.test(location.hostname));
+const localPlayer = (location.protocol === 'http:' && playerLoopbackHost) || privateCloudHost;
+
+// OBS Browser Source is a separate browser profile. Before the player reads
+// any local settings, copy the job snapshot sent by the user's normal browser
+// into this source's local storage and custom-background IndexedDB.
+const OBS_EXPORT_JOB_ID = new URLSearchParams(location.search).get('obsExportJob') || '';
+let obsExportSeed = null;
+if (OBS_EXPORT_JOB_ID) {
+  const response = await fetch(`/api/obs-export/job/${encodeURIComponent(OBS_EXPORT_JOB_ID)}/source`, { cache: 'no-store' });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || '无法读取 OBS 导出任务。');
+  obsExportSeed = payload;
+  for (const [key, value] of Object.entries(payload.settings || {})) {
+    if (typeof key !== 'string' || typeof value !== 'string') continue;
+    try { localStorage.setItem(key, value); } catch {}
+  }
+  try {
+    if (payload.customBackground?.dataUrl) {
+      const blob = await (await fetch(payload.customBackground.dataUrl)).blob();
+      await saveCustomBackground({
+        blob,
+        name: payload.customBackground.name || '',
+        width: Number(payload.customBackground.width) || 0,
+        height: Number(payload.customBackground.height) || 0,
+        enabled: payload.customBackground.enabled !== false,
+      });
+    } else {
+      await clearCustomBackground();
+    }
+  } catch (error) {
+    console.warn('[OBS Export] custom background snapshot failed', error);
+  }
+}
+if (!OBS_EXPORT_JOB_ID) startPrivateCloudSync({ page: 'player' });
 
 const worldbookCache = new Map();
 const worldbookPromises = new Map();
 let worldbook = [];
 let irodoriDraft = {};
 let irodoriCheck = null;
+let mp4ExportJob = null;
 
 function selectedChatIdolName() {
   const select = field('chatIdolSelect');
@@ -214,6 +253,10 @@ function syncScriptSummary() {
   }
   const play = field('gpPlayBtn');
   if (play) play.disabled = view.busy || !summary.count;
+  const exportMp4 = field('gpExportMp4Btn');
+  if (exportMp4) exportMp4.disabled = view.busy || !summary.count;
+  const translate = field('gpTranslateBtn');
+  if (translate) translate.disabled = view.busy || !summary.count;
   const copy = field('gpCopyBtn');
   if (copy) copy.disabled = !String(script?.value || '').trim();
   const clear = field('gpClearBtn');
@@ -226,6 +269,46 @@ function syncScriptSummary() {
   if (!view.busy) setStatus('gpScriptStatus', summary.message, summary.hasOpenBeat ? 'warn' : (summary.ready ? 'ok' : ''));
   syncSteps();
   return summary;
+}
+
+async function translateBeatScript() {
+  if (view.busy) return;
+  const script = field('gpScript');
+  const document = parseBeatEditorSource(script?.value || '');
+  const items = collectTranslationItems(document.beats);
+  if (!items.length) {
+    setStatus('gpScriptStatus', '当前脚本没有缺少中文译文的日文台词。', 'ok');
+    return;
+  }
+  const controller = new AbortController();
+  view.busy = true;
+  view.controller = controller;
+  syncScriptSummary();
+  setStatus('gpScriptStatus', '正在准备中文译文…', 'busy');
+  let finalStatus = '';
+  try {
+    const translations = await fetchBeatTranslations(items, {
+      signal: controller.signal,
+      onProgress({ batchStart, batchEnd, total }) {
+        setStatus('gpScriptStatus', '正在翻译第 ' + batchStart + '–' + batchEnd + ' 段（共 ' + total + ' 段）…', 'busy');
+      },
+    });
+    const changed = applyBeatTranslations(document.beats, translations, items);
+    if (!changed) throw new Error('没有生成可用的中文译文。');
+    script.value = serializeBeatEditorScript(document);
+    script.dispatchEvent(new Event('input', { bubbles: true }));
+    finalStatus = '已为 ' + changed + ' 段补齐中文译文。';
+  } catch (error) {
+    finalStatus = error?.name === 'AbortError'
+      ? '中文译文生成已取消。'
+      : '中文译文生成失败：' + String(error?.message || error || '未知错误');
+  } finally {
+    if (view.controller === controller) view.controller = null;
+    view.busy = false;
+    syncScriptSummary();
+    setStatus('gpScriptStatus', finalStatus, finalStatus.startsWith('已为') ? 'ok' : 'error');
+    showToast(finalStatus);
+  }
 }
 
 function syncInputCount() {
@@ -718,6 +801,131 @@ async function play() {
   field('beatDialogueCard')?.focus({ preventScroll: true });
 }
 
+async function exportBeatMp4() {
+  if (view.busy || mp4ExportJob) return;
+  const prepared = prepareDirectBeatScript(field('gpScript')?.value);
+  if (!prepared.ok) {
+    setStatus('gpScriptStatus', prepared.error, 'error');
+    field('gpScript')?.focus();
+    return;
+  }
+  if (!localPlayer) {
+    setStatus('gpScriptStatus', 'OBS 导出只支持通过 http://127.0.0.1:4173 打开的本地播放器。', 'error');
+    return;
+  }
+
+  flushDraft();
+  let customBackground = null;
+  try {
+    const record = await readCustomBackground();
+    if (record?.blob) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('读取自定义背景失败。'));
+        reader.readAsDataURL(record.blob);
+      });
+      customBackground = {
+        dataUrl,
+        name: record.name || '',
+        width: record.width || 0,
+        height: record.height || 0,
+        enabled: record.enabled !== false,
+      };
+    }
+  } catch {}
+  const settings = {};
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (!key) continue;
+    const value = localStorage.getItem(key);
+    if (typeof value === 'string' && value.length <= 2 * 1024 * 1024) settings[key] = value;
+  }
+  const controller = new AbortController();
+  const job = {
+    controller,
+    id: '',
+    cancelledSent: false,
+  };
+  mp4ExportJob = job;
+  view.busy = true;
+  syncScriptSummary();
+  let finalStatus = null;
+  const cancelOnServer = () => {
+    if (!job.id || job.cancelledSent) return;
+    job.cancelledSent = true;
+    void fetch(`/api/obs-export/job/${job.id}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      keepalive: true,
+    }).catch(() => {});
+  };
+
+  try {
+    setStatus('gpScriptStatus', '正在连接 OBS 并准备 1920×1080 导出场景…', 'busy');
+    const startResponse = await fetch('/api/obs-export/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ script: prepared.script, scriptName: view.scriptName || '', settings, customBackground }),
+      signal: controller.signal,
+    });
+    const startedJob = await startResponse.json().catch(() => ({}));
+    if (!startResponse.ok) throw new Error(startedJob.error || `OBS 导出启动失败（HTTP ${startResponse.status}）。`);
+    job.id = startedJob.id;
+    let lastMessage = '';
+    while (true) {
+      if (controller.signal.aborted) throw new DOMException('导出已取消。', 'AbortError');
+      const statusResponse = await fetch(`/api/obs-export/job/${job.id}/state`, { cache: 'no-store', signal: controller.signal });
+      const status = await statusResponse.json().catch(() => ({}));
+      if (!statusResponse.ok) throw new Error(status.error || `读取 OBS 导出状态失败（HTTP ${statusResponse.status}）。`);
+      if (status.message && status.message !== lastMessage) {
+        lastMessage = status.message;
+        setStatus('gpScriptStatus', status.message, status.state === 'recording' ? 'ok' : 'busy');
+      }
+      if (status.state === 'done') {
+        const result = status.result || {};
+        const filename = result.filename || 'beat-script.mp4';
+        const anchor = document.createElement('a');
+        anchor.href = result.downloadUrl;
+        anchor.download = filename;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        const sizeText = result.size >= 1048576
+          ? (result.size / 1048576).toFixed(1) + ' MB'
+          : Math.max(1, Math.round((result.size || 0) / 1024)) + ' KB';
+        finalStatus = { text: '已通过 OBS 导出 MP4：' + filename + '（' + sizeText + '）', tone: 'ok' };
+        break;
+      }
+      if (status.state === 'error') throw new Error(status.error || 'OBS 导出失败。');
+      if (status.state === 'cancelled') {
+        finalStatus = { text: '导出已取消。', tone: 'warn' };
+        break;
+      }
+      await new Promise(resolve => setTimeout(resolve, 350));
+    }
+  } catch (error) {
+    const cancelled = error?.name === 'AbortError' || controller.signal.aborted;
+    cancelOnServer();
+    finalStatus = {
+      text: cancelled
+        ? '导出已取消。'
+        : 'OBS 导出失败：' + String(error?.message || error || '未知错误'),
+      tone: cancelled ? 'warn' : 'error',
+    };
+  } finally {
+    view.busy = false;
+    mp4ExportJob = null;
+    syncScriptSummary();
+    if (finalStatus) {
+      setStatus('gpScriptStatus', finalStatus.text, finalStatus.tone);
+      showToast(finalStatus.text);
+    }
+  }
+}
+
 function leavePlayer() {
   if (!stageOpen()) return;
   const chatting = view.phase === 'chat';
@@ -1044,8 +1252,10 @@ field('gpSavedJobs').addEventListener('close', event => {
   if (!event.currentTarget.open) savedJobsController?.abort();
 });
 field('gpCopyBtn')?.addEventListener('click', () => { void copyScript(); });
+field('gpTranslateBtn')?.addEventListener('click', () => { void translateBeatScript(); });
 field('gpClearBtn')?.addEventListener('click', clearScript);
 field('gpPlayBtn')?.addEventListener('click', () => { void play(); });
+field('gpExportMp4Btn')?.addEventListener('click', () => { void exportBeatMp4(); });
 field('gpEnterChatBtn')?.addEventListener('click', () => { void enterChat(); });
 field('gpHeaderChatBtn')?.addEventListener('click', () => { void enterChat(); });
 field('gpChatBar')?.addEventListener('submit', (event) => { event.preventDefault(); });
@@ -1115,22 +1325,126 @@ field('gpInput')?.addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || !stageOpen() || document.querySelector('dialog[open]')) return;
   event.preventDefault();
+  if (mp4ExportJob) {
+    mp4ExportJob.controller.abort(new DOMException('用户取消了导出。', 'AbortError'));
+    return;
+  }
   leavePlayer();
 });
 window.addEventListener('resize', resizeStage, { passive: true });
 window.addEventListener('pagehide', () => {
   flushDraft();
   view.controller?.abort();
+  mp4ExportJob?.controller.abort(new DOMException('页面已关闭，导出已取消。', 'AbortError'));
   resourceMonitor.dispose();
 });
 
+function obsRendererSleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function postObsRenderer(jobId, action, payload = {}) {
+  const response = await fetch(`/api/obs-export/job/${encodeURIComponent(jobId)}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `OBS 导出状态同步失败（HTTP ${response.status}）。`);
+  return data;
+}
+
+async function runObsExportRenderer() {
+  const jobId = OBS_EXPORT_JOB_ID;
+  try {
+    setPhase('play');
+    field('gpPlayer')?.classList.add('is-exporting');
+    app.stop();
+    app.setDialogueRevealEnabled?.(false);
+    field('beatSpeaker').textContent = '';
+    field('beatText').textContent = '';
+    field('beatOriginalText').textContent = '';
+    field('beatOriginalText').hidden = true;
+    app.elements.script.value = obsExportSeed.script;
+    await app.customBackgroundsReady;
+    app.compile({ scriptName: view.scriptName || '' });
+    if (!app.compiled.beats.length) throw new Error('脚本没有可播放的 Beat。');
+    if (app.compiled.choices?.length === 4) {
+      throw new Error('当前脚本包含 4 个互动选项，无法无人值守自动导出。请先移除选项段落。');
+    }
+    if (!app.ensureRenderer()) throw new Error(app.renderUnavailable || 'OBS 中的浏览器无法使用 WebGL。');
+    let ready = false;
+    try { ready = await app.preloadPromise; }
+    catch (error) { throw new Error('Beat 资源加载失败：' + String(error?.message || error || '未知错误')); }
+    if (!ready) {
+      const detail = {
+        status: field('beatStatus')?.textContent || '',
+        diagnostics: field('beatDiagnostics')?.textContent || '',
+        renderUnavailable: app.renderUnavailable || '',
+        beats: app.compiled?.beats?.length || 0,
+        generation: app.resourceGeneration,
+        barrierCancelled: Boolean(app.resourceBarrier?.cancelled),
+      };
+      throw new Error('Beat 资源没有在 OBS 导出页面中准备完成：' + JSON.stringify(detail));
+    }
+    await postObsRenderer(jobId, 'progress', { message: '正在预先生成并加载角色语音…' });
+    await app.prewarmBeatVoices?.();
+    app.setDialogueRevealEnabled?.(true);
+    const staged = await app.goTo(0, { autoplay: false, playAudio: false, playVoice: false });
+    if (!staged) throw new Error('无法准备第一段画面。');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await obsRendererSleep(350);
+    await postObsRenderer(jobId, 'ready');
+
+    while (true) {
+      const response = await fetch(`/api/obs-export/job/${encodeURIComponent(jobId)}/state`, { cache: 'no-store' });
+      const status = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(status.error || `读取 OBS 导出状态失败（HTTP ${response.status}）。`);
+      if (status.state === 'recording') break;
+      if (status.state === 'error' || status.state === 'cancelled') {
+        return;
+      }
+      await obsRendererSleep(120);
+    }
+
+    const previousOnScriptEnd = app.onScriptEnd;
+    let finishPlayback;
+    const playbackFinished = new Promise(resolve => { finishPlayback = resolve; });
+    app.onScriptEnd = () => {
+      try { previousOnScriptEnd?.(); } catch {}
+      finishPlayback('finished');
+    };
+    const auto = field('beatAutoPlay');
+    if (auto) auto.checked = true;
+    app.state.playing = true;
+    app.updatePlayButton();
+    const started = await app.goTo(0, { autoplay: true });
+    if (started === false) throw new Error('无法从第一段开始自动播放。');
+    await playbackFinished;
+    await obsRendererSleep(300);
+    await postObsRenderer(jobId, 'finish');
+  } catch (error) {
+    console.error('[OBS Export]', error);
+    try { await postObsRenderer(jobId, 'error', { error: String(error?.message || error || '未知错误') }); } catch {}
+  }
+}
+
 const draft = readGpDraft();
-view.mode = draft.mode;
-field('gpInput').value = draft.input;
-view.scriptName = draft.scriptName || '';
-field('gpJapaneseText').value = draft.japaneseText;
-field('gpScript').value = draft.script;
-const loadedFromEditor = consumeEditorResult();
+if (obsExportSeed) {
+  view.mode = GP_MODE.FULL;
+  view.scriptName = obsExportSeed.scriptName || '';
+  field('gpInput').value = '';
+  field('gpJapaneseText').value = '';
+  field('gpScript').value = obsExportSeed.script || '';
+} else {
+  view.mode = draft.mode;
+  field('gpInput').value = draft.input;
+  view.scriptName = draft.scriptName || '';
+  field('gpJapaneseText').value = draft.japaneseText;
+  field('gpScript').value = draft.script;
+}
+const loadedFromEditor = obsExportSeed ? false : consumeEditorResult();
 syncInputCount();
 syncMode();
 if (loadedFromEditor) {
@@ -1144,15 +1458,18 @@ field('gpChatHistoryBtn')?.addEventListener('click', () => chatMemory.open('hist
 field('gpPlayerChatMemoryBtn')?.addEventListener('click', () => chatMemory.open('history'));
 
 void refreshCustomBackground();
+if (obsExportSeed) void runObsExportRenderer();
 
 // After `view` exists: showToast reads its timer.
-if (app.renderUnavailable) showToast('浏览器当前无法使用 WebGL，3D 播放不可用。脚本编辑和设置仍可使用。');
+if (app.renderUnavailable && !obsExportSeed) showToast('浏览器当前无法使用 WebGL，3D 播放不可用。脚本编辑和设置仍可使用。');
 
 window.gakumasPlayer = Object.freeze({
   app,
   bridge,
   generate,
+  translateBeatScript,
   play,
+  exportBeatMp4,
   leavePlayer,
   setMode,
   openEditor,

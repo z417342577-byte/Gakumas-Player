@@ -184,6 +184,18 @@ export const SCOUT_PROFILES = Object.freeze({
       '递上训练计划表，约她从今天起一起站上真正的起跑线',
     ],
   },
+  hkne: {
+    locationId: 'school_tearoom',
+    title: '担当劝诱 · 冰渡香名江',
+    surfaceGoal: '向仓本家的侍从冰渡香名江说明担任偶像的意向并发出邀约',
+    hiddenTruth: '香名江习惯先确认安排对千奈与身边人的意义，也担心自己是否真的能作为偶像站上舞台，而不只是继续站在幕后',
+    obstacle: '她先问清舞台活动与仓本家侍从职责如何兼顾，并坦言不会凭一时热情答应',
+    choices: [
+      '认真说明已经考虑过她的侍从职责与舞台安排，愿意和她逐项确认',
+      '肯定她在茶点、事务管理与舞台准备上的细致，告诉她这些同样是偶像的力量',
+      '坦然接受她的审慎：“今天不必立刻相信，先一起去看看舞台需要什么”',
+    ],
+  },
 });
 
 export const QUEST_ARCHETYPES = Object.freeze([
@@ -211,7 +223,7 @@ export function countOpenSideQuests(state) {
   return (state?.quests || []).filter((q) => isSideQuest(q) && (q.status === 'active' || q.status === 'hidden')).length;
 }
 
-/** 离线 / AI 不足时的多样化备用支线模板库（覆盖全校 13 人与多地点，绝不与已有任务重名） */
+/** 离线 / AI 不足时的多样化备用支线模板库（覆盖全校 14 人与多地点，绝不与已有任务重名） */
 const FALLBACK_DAILY_TEMPLATES = Object.freeze([
   {
     slug: 'rooftop_lyric',

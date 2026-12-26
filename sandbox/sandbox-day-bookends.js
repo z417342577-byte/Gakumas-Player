@@ -32,7 +32,9 @@ function escapeBeat(value) {
 
 function shortName(idolId) {
   const name = text(idolId, 20);
-  return name === '藤田琴音' ? '琴音' : name || '担当';
+  if (name === '藤田琴音') return '琴音';
+  if (name === '冰渡香名江') return '香名江';
+  return name || '担当';
 }
 
 // ---------- 存档 ----------
@@ -648,7 +650,8 @@ export function spokenText(script, idolId) {
       || (idolId === '紫云清夏' && /^(sumika|ssmk|清夏)$/i.test(speaker))
       || (idolId === '有村麻央' && /^(mao|amao|麻央)$/i.test(speaker))
       || (idolId === '姬崎莉波' && /^(rinami|hrnm|莉波)$/i.test(speaker))
-      || (idolId === '雨夜燕' && /^(tsubame|atbm|燕)$/i.test(speaker));
+      || (idolId === '雨夜燕' && /^(tsubame|atbm|燕)$/i.test(speaker))
+      || (idolId === '冰渡香名江' && /^(hkne|kanae|冰渡香名江|氷渡香名江|香名江)$/i.test(speaker));
     if (!isSelf) continue;
     const display = (match[2].match(/<display[^>]*>([\s\S]*?)<\/display>/i) || [])[1] || '';
     const clean = text(display.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'), 160);

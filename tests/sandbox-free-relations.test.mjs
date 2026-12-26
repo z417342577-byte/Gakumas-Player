@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FREE_SANDBOX_CAST,
   applyWorldDelta,
   buildFreeSandboxContext,
   createFreeSandboxState,
@@ -40,8 +41,9 @@ test('canon idol relations initialize, persist, and update via world_delta relat
   assert.equal(tm.tension, syngUp.tension - 12);
 
   const graph = listRelationsForGraph(state);
-  assert.equal(graph.nodes.length, 13);
+  assert.equal(graph.nodes.length, FREE_SANDBOX_CAST.length);
   assert.ok(graph.edges.some((e) => e.key === relationKey('hmsz', 'fktn')));
+  assert.ok(graph.edges.some((e) => e.key === relationKey('kcna', 'hkne')));
 });
 
 test('buildFreeSandboxContext injects pairwise relations ONLY for present idols', () => {

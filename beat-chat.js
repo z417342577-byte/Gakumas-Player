@@ -1,5 +1,6 @@
-import { parseBeatScript } from './beat-protocol.js?v=20261212-seated-posture-v1';
+import { parseBeatScript } from './beat-protocol.js?v=20261217-bilingual-dialogue-v1';
 import { irodoriCaptionPrompt, normalizeIrodoriCaption } from './irodori-tts.js?v=producer-voice-v1';
+import { BEAT_TRANSLATION_RULES } from './beat-translation.js?v=20261217-beat-translation-v1';
 import { activateTavernWorldbook, importTavernWorldbook } from './worldbook-scan.js';
 import { TRUNCATED_REPLY_MESSAGE, chatTransport, normalizeTavernSource } from './chat-transport.js?v=20261209-kotone-proto-v1';
 import {
@@ -116,6 +117,14 @@ export function suggestedActionPrompt() {
 function finishChatPrompt(lines, suggestActions) {
     const body = lines.filter(Boolean);
     const extra = suggestActions ? suggestedActionPrompt() : '不要输出选项。';
+    const translationLines = [
+        '中文 display 必须是对应日文 tts 的严格中文译文，并逐条遵守以下规则：',
+        ...BEAT_TRANSLATION_RULES,
+    ];
+    if (!body.some(line => line.includes('1:1镜像白描'))) {
+        const tail = /^玩家(?:说|的行动)：/.test(body[body.length - 1] || '') ? body.length - 1 : body.length;
+        body.splice(tail, 0, ...translationLines);
+    }
     const last = body[body.length - 1] || '';
     if (/^玩家(?:说|的行动)：/.test(last)) body.splice(body.length - 1, 0, extra);
     else body.push(extra);
@@ -676,7 +685,7 @@ export function createLocalChatBridge({ fetchImpl = globalThis.fetch, getSetting
                 worldEntries: useWorldbook ? chatWorldbookEntries(bookSettings, scanMessages, idol) : [],
                 history: history.map(turn => ({ role: turn.role, content: turn.content })),
                 userPrompt: text,
-                producerProfile: settings.producerProfile || '',
+                producerProfile: useHistory ? (settings.producerProfile || '') : '',
                 memories,
             });
             const controller = new AbortController();

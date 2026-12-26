@@ -21,7 +21,7 @@ export const GIFT_TIER_META = Object.freeze({
 export const DAILY_GIFT_LIMIT_PER_IDOL = 2;
 
 /**
- * 13 位偶像的礼物偏好表（供玩家根据角色性格猜测送礼）。
+ * 14 位偶像的礼物偏好表（供玩家根据角色性格猜测送礼）。
  * 未列出的礼物默认为 neutral。
  */
 export const IDOL_GIFT_PREFERENCES = Object.freeze({
@@ -89,6 +89,11 @@ export const IDOL_GIFT_PREFERENCES = Object.freeze({
     loved: ['gift_black_coffee', 'gift_mystery_novel'],
     liked: ['gift_spicy_ramen', 'gift_herbal_tea'],
     disliked: ['gift_cute_plush'],
+  }),
+  hkne: Object.freeze({
+    loved: ['gift_matcha_sweets', 'gift_home_apron'],
+    liked: ['gift_herbal_tea', 'gift_mystery_novel'],
+    disliked: ['gift_spicy_ramen'],
   }),
 });
 

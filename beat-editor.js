@@ -1,6 +1,7 @@
 import { beatVoiceFingerprint, canExportBeatVoice, getExportedBeatVoice, listBeatJobs, listExportedBeatVoices, loadBeatJob, normalizeBeatJobName, synthesizeBeatVoice, writeExportedBeatVoice } from './beat-local-jobs.js?v=20261214-browser-jobs-v1';
 import { actorPoseFromObject, cameraPoseFromObject } from './scene-free-look.js?v=20261102-actor-pose-v1';
-import { BeatPlayerApp } from './beat-player.js?v=20261214-editor-player-v1';
+import { BeatPlayerApp } from './beat-player.js?v=20261217-bilingual-dialogue-v1';
+import { applyBeatTranslations, collectTranslationItems, fetchBeatTranslations } from './beat-translation.js?v=20261217-beat-translation-v1';
 import { beatBackgroundLabel } from './beat-background-labels.js';
 import { BEAT_BGM_STOP, loadBeatAudioCatalog } from './beat-audio.js';
 import { BEAT_BACKGROUND_NAMES } from './beat-backgrounds.js?v=20261017-browser-cache-v1';
@@ -8,7 +9,7 @@ import { BEAT_SCENE_ASSETS } from './beat-scene-assets.js?v=20261027-scene-libra
 import { BEAT_CUES, BEAT_EFFECTS, BEAT_FACES, BEAT_OVERLAYS, BEAT_POSITIONS, BEAT_SHOTS, BEAT_CAMERA_PRESETS, BEAT_SPEAKER_NAMES, beatActorId } from './beat-player-core.js?v=20261214-editor-player-v1';
 import { BEAT_BODY_CUE_SPECS, BEAT_CUE_ALIASES, BEAT_KEEP_CUE, beatMotionFileKey, isBeatMotionFile, isBeatPairedCue } from './beat-cues.js?v=20261212-seated-posture-v1';
 import { MOTION_BUCKETS } from './core.js?v=20261011-stage-cue-rules-v4';
-import { createEditorBeat, cloneEditorBeat, editorPlaybackEntries, moveBeat, parseBeatEditorSource, serializeBeatEditorScript, updateBeat, validateEditorDocument } from './beat-editor-model.js?v=20261214-editor-player-v1';
+import { createEditorBeat, cloneEditorBeat, editorPlaybackEntries, moveBeat, parseBeatEditorSource, serializeBeatEditorScript, updateBeat, validateEditorDocument } from './beat-editor-model.js?v=20261217-beat-translation-v1';
 import { createActorPoseGizmo } from './beat-actor-gizmo.js?v=20261103-actor-gizmo-v1';
 import { deleteCustomBackgroundItem, listCustomBackgrounds, prepareCustomBackgroundFile, saveCustomBackgroundItem } from './custom-background.js?v=20261112-custom-background-v3';
 import { FORMATION_IDS } from './stage-formation.js';
@@ -50,7 +51,7 @@ const elementMap = {
     stage: qs('beatEditorStage'), background: qs('beatEditorStageBackground'), script: qs('beatScript'),
     dialogueCard: qs('beatEditorDialogueCard'), portrait: qs('beatEditorSpeakerPortrait'), choices: qs('beatEditorChoices'), choiceList: qs('beatEditorChoiceList'),
     play: qs('beatEditorPlay'), previous: qs('beatEditorPrevious'), next: qs('beatEditorNext'), stop: qs('beatEditorStop'), auto: qs('beatEditorAuto'),
-    progress: qs('beatEditorProgress'), speaker: qs('beatEditorSpeaker'), text: qs('beatEditorText'), shot: qs('beatEditorShotPreview'), status: qs('beatEditorStatus'),
+    progress: qs('beatEditorProgress'), speaker: qs('beatEditorSpeaker'), text: qs('beatEditorText'), originalText: qs('beatEditorDialogueOriginal'), shot: qs('beatEditorShotPreview'), status: qs('beatEditorStatus'),
     diagnostics: qs('beatDiagnostics'),
 };
 
@@ -58,6 +59,7 @@ const state = {
     document: parseBeatEditorSource(sessionStorage.getItem(EDITOR_SOURCE_KEY) || ''),
     scriptName: sessionStorage.getItem(EDITOR_NAME_KEY) || '',
     jobActionPending: false,
+    translating: false,
     selectedIndex: 0,
     undo: [],
     redo: [],
@@ -541,8 +543,10 @@ function renderProperties() {
     const beat = state.document.beats[state.selectedIndex];
     const name = qs('beatEditorSelection'); if (name) name.textContent = beat ? `#${state.selectedIndex + 1}` : '—';
     if (!beat) return;
-    const map = { beatEditorId: beat.id, beatEditorSpeakerField: beat.speaker, beatEditorCue: beat.cue, beatEditorFace: isBeatMotionFile(beat.face) ? '' : beat.face, beatEditorPosition: beat.position, beatEditorLook: beat.look, beatEditorShot: beat.shot, beatEditorCostume: beat.costume, beatEditorCamera: beat.camera, beatEditorFormation: beat.formation, beatEditorRelationship: beat.relationship, beatEditorCameraMotion: beat.cameraMotion, beatEditorCameraTransition: beat.cameraTransition, beatEditorOverlays: beat.overlay, beatEditorEffects: beat.effects, beatEditorWait: beat.wait, beatEditorTransition: beat.transition, beatEditorTextField: beat.text, beatEditorTts: beat.ttsText, beatEditorIrodoriCaption: beat.irodoriCaption };
+    const map = { beatEditorId: beat.id, beatEditorSpeakerField: beat.speaker, beatEditorCue: beat.cue, beatEditorFace: isBeatMotionFile(beat.face) ? '' : beat.face, beatEditorPosition: beat.position, beatEditorLook: beat.look, beatEditorShot: beat.shot, beatEditorCostume: beat.costume, beatEditorCamera: beat.camera, beatEditorFormation: beat.formation, beatEditorRelationship: beat.relationship, beatEditorCameraMotion: beat.cameraMotion, beatEditorCameraTransition: beat.cameraTransition, beatEditorOverlays: beat.overlay, beatEditorEffects: beat.effects, beatEditorWait: beat.wait, beatEditorTransition: beat.transition, beatEditorTextField: beat.text, beatEditorTts: beat.ttsText, beatEditorOriginalText: beat.originalText, beatEditorIrodoriCaption: beat.irodoriCaption };
     Object.entries(map).forEach(([id, value]) => setField(qs(id), value));
+    const originalLabel = qs('beatEditorOriginalTextLabel');
+    if (originalLabel) originalLabel.hidden = !beat.originalText;
     renderBackgroundField(beat.background);
     renderCostumeOptions(beat);
     renderSpotOptions(beat);
@@ -840,12 +844,67 @@ async function exportScript() {
 
 function renderJobControls() {
     const busy = state.jobActionPending;
+    const translating = state.translating;
     const savedJobs = qs('beatEditorSavedJob');
     qs('beatEditorSaveJob').disabled = busy;
     qs('beatEditorExportVoices').disabled = busy;
     qs('beatEditorExportVoice').disabled = busy || !canExportBeatVoice(state.document.beats[state.selectedIndex]);
+    const allTranslations = collectTranslationItems(state.document.beats);
+    const selectedTranslations = collectTranslationItems(state.document.beats, { indices: [state.selectedIndex], force: true });
+    if (qs('beatEditorTranslateAll')) qs('beatEditorTranslateAll').disabled = busy || translating || !allTranslations.length;
+    if (qs('beatEditorTranslateBtn')) qs('beatEditorTranslateBtn').disabled = busy || translating || !selectedTranslations.length;
     savedJobs.disabled = busy || savedJobs.options.length < 2;
     qs('beatEditorOpenJob').disabled = busy || !savedJobs.value;
+}
+
+function setTranslationStatus(message, level = '') {
+    const node = qs('beatEditorTranslateStatus');
+    if (!node) return;
+    node.textContent = String(message || '');
+    node.dataset.level = level;
+}
+
+async function translateEditorBeats({ onlySelected = false } = {}) {
+    if (state.translating || state.jobActionPending) return;
+    const indices = onlySelected ? [state.selectedIndex] : null;
+    const items = collectTranslationItems(state.document.beats, {
+        indices,
+        force: onlySelected,
+    });
+    if (!items.length) {
+        setTranslationStatus(
+            onlySelected ? '当前段没有可翻译的日文原文。' : '没有缺少中文译文的日文台词。',
+            'warn',
+        );
+        return;
+    }
+    state.translating = true;
+    renderJobControls();
+    setTranslationStatus('正在准备中文译文…', 'busy');
+    try {
+        const translations = await fetchBeatTranslations(items, {
+            onProgress({ batchStart, batchEnd, total }) {
+                setTranslationStatus('正在翻译第 ' + batchStart + '–' + batchEnd + ' 段（共 ' + total + ' 段）…', 'busy');
+            },
+        });
+        const nextBeats = clone(state.document.beats);
+        const changed = applyBeatTranslations(nextBeats, translations, items);
+        if (!changed) throw new Error('没有生成可用的中文译文。');
+        pushHistory();
+        state.document = { ...state.document, beats: nextBeats };
+        setDirty(true);
+        renderAll();
+        schedulePreviewRefresh({ silent: true, immediate: true, requiresResources: false, preserveBeatAudio: true });
+        setTranslationStatus('已为 ' + changed + ' 段补齐中文译文。', 'ok');
+        setStatus('已为 ' + changed + ' 段补齐中文译文。');
+    } catch (error) {
+        const message = String(error?.message || error || '中文译文生成失败');
+        setTranslationStatus(message, 'warn');
+        setStatus(message, 'warn');
+    } finally {
+        state.translating = false;
+        renderJobControls();
+    }
 }
 
 async function refreshSavedJobs(preferredName = '') {
@@ -1147,6 +1206,8 @@ document.querySelectorAll('[data-field]').forEach(field => {
 });
 qs('beatEditorNewBtn').addEventListener('click', addBeat); qs('beatEditorDeleteBtn').addEventListener('click', deleteBeat); qs('beatEditorDuplicateBtn').addEventListener('click', duplicateBeat); qs('beatEditorUpBtn').addEventListener('click', () => shiftBeat(-1)); qs('beatEditorDownBtn').addEventListener('click', () => shiftBeat(1)); qs('beatEditorUndoBtn').addEventListener('click', undo); qs('beatEditorRedoBtn').addEventListener('click', redo);
 qs('beatEditorImportBtn').addEventListener('click', () => importSource(qs('beatEditorImportSource').value));
+qs('beatEditorTranslateBtn')?.addEventListener('click', () => { void translateEditorBeats({ onlySelected: true }); });
+qs('beatEditorTranslateAll')?.addEventListener('click', () => { void translateEditorBeats(); });
 qs('beatEditorFile').addEventListener('change', async event => {
     const input = event.currentTarget;
     const file = input.files?.[0];

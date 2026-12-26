@@ -1,5 +1,5 @@
 /**
- * 商店服装清单：覆盖全部 14 位可育成偶像的自带服装、Solo1 以及 outfit-catalog.json 导出的全部服装。
+ * 商店服装清单：覆盖全部 15 位可育成偶像的自带服装、Solo1 以及 outfit-catalog.json 导出的全部服装。
  * 每项带有 group（casl / schl / trng / othr / spcs / cstm），方便后续按分类筛选。
  * outfit: 开头的服装依赖本机导出文件，由 sandbox-shop.js 的 setLocalOutfitsAvailable 控制显隐。
  */
@@ -28,6 +28,7 @@ const IDOL_LISTS = Object.freeze({
   "姬崎莉波": Object.freeze(["姬崎莉波"]),
   "雨夜燕": Object.freeze(["雨夜燕"]),
   "贺阳燐羽": Object.freeze(["贺阳燐羽"]),
+  "冰渡香名江": Object.freeze(["冰渡香名江"]),
 });
 
 function outfit(id, idol, group, name, price, costume, desc, owned = false) {
@@ -639,4 +640,6 @@ export const OUTFIT_SHOP_ITEMS = Object.freeze([
   outfit("outfit_atbm_cstm_0176", "雨夜燕", "cstm", "演出服「「ねえ、言っちゃうよ。」（水着）」", 2000, "outfit:atbm-cstm-0176", "舞台演出服。"),
   outfit("outfit_atbm_cstm_0181", "雨夜燕", "cstm", "演出服「Agitato」", 2000, "outfit:atbm-cstm-0181", "舞台演出服。"),
   outfit("outfit_default_krnh", "贺阳燐羽", "casl", "私服", 0, "Default", "她平时的打扮。", true),
+  outfit("outfit_default_hkne", "冰渡香名江", "othr", "仓本家侍从服", 0, "Default", "她在仓本家服务时穿着的服装。", true),
+  outfit("outfit_onsen_hkne", "冰渡香名江", "othr", "温泉用水着", 1200, "Onsen", "特别场合的服装。"),
 ]);

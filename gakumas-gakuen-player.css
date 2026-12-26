@@ -214,4 +214,14 @@
 .gp-player .mmd-resource-loading select { min-height: 36px; border-radius: 12px; border: 2px solid var(--gk-mint-soft); padding: 0 10px; background: #fff; font: 700 13px var(--gk-font); }
 @media (prefers-reduced-motion: reduce) { .gp-player .mmd-resource-loading, .gp-player .mmd-resource-loading::before { animation: none; } }
 
+/* Beat MP4 export: keep the recorded frame free of player controls and overlays. */
+.gp-player.is-exporting .gp-player-chrome,
+.gp-player.is-exporting .gp-resource-window,
+.gp-player.is-exporting .gp-chat-bar {
+  display: none !important;
+}
+.gp-player.is-exporting {
+  cursor: none;
+}
+
 a.gp-capsule { text-decoration: none; color: var(--gk-ink); }

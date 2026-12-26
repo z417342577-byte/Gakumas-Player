@@ -5,6 +5,7 @@ design-previews/
 motions/
 PV-Recording/
 pv-output/
+exports/
 library/
 .claude/
 **/__pycache__/
@@ -23,3 +24,12 @@ tmp-*.png
 
 # Signature-song lyrics (copyrighted): kept on this machine only
 /lyrics/
+
+# Private-cloud sync state and multi-save data (never commit or serve statically)
+/data/
+
+# Local backups, temporary files and service logs
+*.bak-*
+*.tmp
+/logs/
+/irodori-lora/logs/

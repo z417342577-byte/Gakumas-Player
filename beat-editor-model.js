@@ -1,4 +1,4 @@
-import { formatActorMove, formatActorPose, formatCameraMove, formatCameraPose, formatDepthOfField, formatFocalLength, parseActorMove, parseActorPose, parseBeatScript, parseCameraMove, parseCameraPose, parseCameraWalk, parseDepthOfField, parseFocalLength } from './beat-protocol.js?v=20261214-editor-player-v1';
+import { formatActorMove, formatActorPose, formatCameraMove, formatCameraPose, formatDepthOfField, formatFocalLength, parseActorMove, parseActorPose, parseBeatScript, parseCameraMove, parseCameraPose, parseCameraWalk, parseDepthOfField, parseFocalLength } from './beat-protocol.js?v=20261217-bilingual-dialogue-v1';
 import { BEAT_SFX_SEPARATOR, normalizeBeatBgm, normalizeBeatSoundEffects } from './beat-audio.js';
 import { normalizeIrodoriCaption } from './irodori-tts.js?v=producer-voice-v1';
 
@@ -103,6 +103,8 @@ function removeLocalizedBlocks(body) {
   return text(body)
     .replace(/<display\b[^>]*>[\s\S]*?<\/display>/giu, '')
     .replace(/<tts\b[^>]*>[\s\S]*?<\/tts>/giu, '')
+    .replace(/<original\b[^>]*>[\s\S]*?<\/original>/giu, '')
+    .replace(/<source\b[^>]*>[\s\S]*?<\/source>/giu, '')
     .trim();
 }
 
@@ -110,11 +112,14 @@ function readLocalizedBody(body) {
   const raw = text(body);
   const display = raw.match(/<display\b[^>]*>([\s\S]*?)<\/display>/iu)?.[1];
   const tts = raw.match(/<tts\b[^>]*>([\s\S]*?)<\/tts>/iu)?.[1];
-  const legacy = display == null && tts == null ? raw : '';
+  const original = raw.match(/<original\b[^>]*>([\s\S]*?)<\/original>/iu)?.[1]
+    ?? raw.match(/<source\b[^>]*>([\s\S]*?)<\/source>/iu)?.[1];
+  const legacy = display == null && tts == null && original == null ? raw : '';
   return {
     text: decodeMarkup(display == null ? legacy : display).trim(),
     ttsText: decodeMarkup(tts || '').trim(),
-    rawBodyExtras: display == null && tts == null ? '' : removeLocalizedBlocks(raw),
+    originalText: decodeMarkup(original || '').trim(),
+    rawBodyExtras: display == null && tts == null && original == null ? '' : removeLocalizedBlocks(raw),
   };
 }
 
@@ -188,6 +193,7 @@ function sanitizeBeat(beat, index = 0) {
     hideActors: readFlag(source, 'hideActors', 'hide-actors'),
     text: trimText(source.text),
     ttsText: trimText(source.ttsText),
+    originalText: trimText(source.originalText),
     irodoriCaption: normalizeIrodoriCaption(source.irodoriCaption),
     costumes: cloneValue(source.costumes || {}),
     rawAttributes: { ...(source.rawAttributes || {}) },
@@ -285,6 +291,7 @@ function attributesText(beat, index) {
 function bodyText(beat) {
   const parts = [`<display lang="zh">${escapeBody(beat.text)}</display>`];
   if (trimText(beat.ttsText)) parts.push(`<tts lang="ja">${escapeBody(beat.ttsText)}</tts>`);
+  if (trimText(beat.originalText)) parts.push(`<original lang="ja">${escapeBody(beat.originalText)}</original>`);
   if (trimText(beat.rawBodyExtras)) parts.push(beat.rawBodyExtras);
   return parts.join('');
 }
@@ -398,7 +405,7 @@ export function validateEditorDocument(document) {
   beats.forEach((rawBeat, index) => {
     const beat = sanitizeBeat(rawBeat, index);
     if (!beat.speaker) errors.push(`第 ${index + 1} 段缺少说话人。`);
-    if (!beat.text) errors.push(`第 ${index + 1} 段缺少中文台词。`);
+    if (!beat.text) errors.push(`第 ${index + 1} 段缺少中文译文。`);
     if (!beat.cue) errors.push(`第 ${index + 1} 段缺少动作。`);
     if (!beat.shot) errors.push(`第 ${index + 1} 段缺少镜头景别。`);
   });

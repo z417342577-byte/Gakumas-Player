@@ -25,6 +25,7 @@ const IDOL_SHORT_AND_NAME = Object.freeze({
   jsna: { id: 'jsna', name: '十王星南', short: '星南' },
   hmsz: { id: 'hmsz', name: '秦谷美铃', short: '美铃' },
   atbm: { id: 'atbm', name: '雨夜燕', short: '燕' },
+  hkne: { id: 'hkne', name: '冰渡香名江', short: '香名江' },
 });
 
 const NAME_TO_ID = (() => {
@@ -101,6 +102,7 @@ export const DEFAULT_CANON_RELATIONS = Object.freeze([
   { pair: ['jsna', 'hmsz'], affinity: 52, tension: 18, tag: '节奏迥异却意外合拍的前后辈', history: ['三年级的星南会长对悠哉的一年级学妹美铃有时哭笑不得，却认可她的独特气质'] },
   { pair: ['atbm', 'hski'], affinity: 44, tension: 50, tag: '好胜心互不相让的训练场对手', history: ['两人都对实力极其执着，在训练室常暗自较劲'] },
   { pair: ['hmsz', 'ssmk'], affinity: 46, tension: 8, tag: '慢半拍与辣妹的轻松闲聊友', history: ['两人在宿舍和校园里常随性地搭话聊八卦'] },
+  { pair: ['kcna', 'hkne'], affinity: 88, tension: 8, tag: '彼此信赖的千金与侍从', history: ['香名江自幼接受侍从训练，一直认真照料千奈的日常与重要舞台准备'] },
 ]);
 
 export function createInitialRelations() {

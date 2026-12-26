@@ -3,10 +3,11 @@ import { createFreeHud } from './sandbox-free-hud.js?v=20261214-hud-v2';
  * 初星学园 · 自由沙盒模式前端入口（Phase 1 MVP）。
  * 复用 BeatPlayerApp（含 Staging v2）、交互式学园/城市地图、L1 原作作息表与本地聊天桥接。
  */
-import { BeatPlayerApp } from '../beat-player.js?v=20261212-lipsync-overopen-fix-v1';
+import { BeatPlayerApp } from '../beat-player.js?v=20261226-tts-window-v1';
 import { setLivePictureOptions } from '../live-portrait.js?v=20261212-lipsync-overopen-fix-v1';
 import { beatStageHint, createLocalChatBridge, normalizeChatReply, suggestedActionPrompt } from '../beat-chat.js?v=20261213-disable-sit-v1';
-import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261107-tts-domain-v1';
+import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261226-private-cloud-v1';
+import { createSandboxIrodoriController } from './sandbox-irodori.js?v=20261226-tts-cancel-v1';
 import { createSandboxStBridge, isSillyTavernHost } from './sandbox-st-bridge.js?v=20261208-no-timeout-v1';
 import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from './sandbox-chat.js?v=20261209-producer-profile-v1';
 import { SANDBOX_PICTURE_KEY, applyPictureTaaToggle, normalizeSandboxPicture } from './sandbox-picture.js?v=20261105-floor-ssr-v1';
@@ -157,7 +158,7 @@ import {
   updateKotonePresetEntry,
   writeKotonePreset,
 } from '../Kotone-protocol.js?v=20261210-idol-psych-v1';
-import { PHONE_IDOL_PROFILES, addPhoneFriend, mountSandboxPhone, normalizePhoneState } from './sandbox-phone.js?v=20261213-photo-v1';
+import { PHONE_IDOL_PROFILES, addPhoneFriend, mountSandboxPhone, normalizePhoneState } from './sandbox-phone.js?v=20261226-hkne-avatar-v1';
 import { createPartTimeApp } from './sandbox-phone-jobs.js?v=20261210-va11-p0';
 import { createOnlineShopApp } from './sandbox-phone-shop.js?v=20261212-shop-gameplay-v1';
 import { createRiderMiniProgram } from './sandbox-rider-app.js?v=20261210-rider-v1';
@@ -165,7 +166,7 @@ import { riderOrderTarget, riderShop } from './sandbox-rider-core.js?v=20261210-
 import { startFastfoodShift } from './sandbox-job-fastfood.js?v=20261210-fastfood-job-v1';
 import { checkVa11Available, pickVa11Cameo, startVa11Shift, va11IdolLore } from './sandbox-job-va11.js?v=20261210-va11-ai';
 import { OUTING_GUIDE } from './sandbox-outing.js?v=20261125-calendar-v1';
-import { mountPhoneNotifier } from './sandbox-phone-notify.js?v=20261211-debut-plan-v1';
+import { mountPhoneNotifier } from './sandbox-phone-notify.js?v=20261226-hkne-avatar-v1';
 import { buildFreeBondEpisodePrompt, extractFreeBondMemory, freeBondContextLine, freeBondJournal, freeBondLevel, freeBondPerkValue, freeBondRankUpView, freeBondStatus } from './sandbox-free-bond.js?v=20261210-free-bond-v1';
 import {
   SONG_ARRANGEMENTS, SONG_DEMO_COST, SONG_MILESTONES, SONG_MOODS, SONG_PRACTICE_COST, SONG_PRACTICE_LOCATIONS, SONG_TEMPOS,
@@ -177,8 +178,11 @@ import {
   debutBookingDays, debutClock, debutContextLine, debutDateLabel, debutPlanPromptLine, debutReminder, debutTheme, evaluateFirstLiveResult, normalizeDebutPlan,
 } from './sandbox-free-debut.js?v=20261213-debut-v2';
 import { buildTrainingScenePrompt, pickTrainingFocus, trainingTurnTitle } from './sandbox-free-training.js?v=20261211-training-scene-v1';
+import { startPrivateCloudSync } from '../private-cloud-sync.js?v=20261226-private-cloud-v1';
 
 const $ = (id) => document.getElementById(id);
+startPrivateCloudSync({ page: 'sandbox-free' });
+const sandboxIrodori = createSandboxIrodoriController({ getField: $ });
 const responsiveLayout = installSandboxResponsiveLayout(document.querySelector('.sandbox-home-app'));
 
 let tavernBook = [];
@@ -567,7 +571,7 @@ const bridge = {
   },
 };
 
-const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge });
+const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge, voicePrepareWindow: true });
 const hud = createFreeHud({
   onExit() {
     app.stop();
@@ -637,6 +641,7 @@ app.onChatFailed = ({ text, error }) => {
 };
 
 applyFishTtsSettings(resolveFishTtsSettings(), {
+  irodori: sandboxIrodori.speechFromStored(),
   onError: (message) => app.setChatStatus(String(message || '角色语音播放失败'), 'error'),
 });
 if (isSillyTavernHost()) {
@@ -4791,6 +4796,7 @@ function fillSandboxSettings() {
   if ($('sandboxTtsProxy')) $('sandboxTtsProxy').value = voice.proxyUrl || '';
   if ($('sandboxTtsModel')) $('sandboxTtsModel').value = voice.model || '';
   if ($('sandboxTtsKey')) $('sandboxTtsKey').value = voice.apiKey || '';
+  sandboxIrodori.fill(state?.idolId || '');
   const picture = readSandboxPicture();
   if ($('sandboxTaaEnabled')) $('sandboxTaaEnabled').checked = picture.taa;
   if ($('sandboxPlateSharpen')) $('sandboxPlateSharpen').checked = picture.plateSharpen;
@@ -4840,6 +4846,7 @@ function saveSandboxSettings() {
     tasks: fastTasks,
   });
   localStorage.setItem(SANDBOX_CHAT_SETTINGS_KEY, JSON.stringify(next));
+  const sandboxIrodoriSpeech = sandboxIrodori.save();
   const voice = applyFishTtsSettings({
     enabled: Boolean($('sandboxTtsEnabled')?.checked),
     proxyUrl: $('sandboxTtsProxy')?.value || '',
@@ -4847,6 +4854,7 @@ function saveSandboxSettings() {
     apiKey: $('sandboxTtsKey')?.value || '',
   }, {
     persist: true,
+    irodori: sandboxIrodoriSpeech,
     onError: (message) => app.setChatStatus(String(message || '角色语音播放失败'), 'error'),
   });
   if ($('sandboxSettingsStatus')) {

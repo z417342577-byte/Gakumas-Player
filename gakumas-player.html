@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fff7e8">
   <title>Gakuen Idolmaster Player</title>
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./assets/star.png">
-  <link rel="stylesheet" href="./beat-player.css?v=20261106-hide-2d-floor-v1">
-  <link rel="stylesheet" href="./gakumas-gakuen.css?v=full-script-import-v1">
-  <link rel="stylesheet" href="./gakumas-gakuen-player.css?v=pr-merge-20261122">
+  <link rel="stylesheet" href="./beat-player.css?v=20261217-bilingual-dialogue-v1">
+  <link rel="stylesheet" href="./gakumas-gakuen.css?v=20261226-mobile-layout-v1">
+  <link rel="stylesheet" href="./gakumas-gakuen-player.css?v=20261217-beat-mp4-v1">
   <link rel="stylesheet" href="./gakumas-opening.css?v=20261107-gakuen-v2">
   <link rel="stylesheet" href="./gakumas-player/notices.css?v=1">
   <script type="importmap">
@@ -78,7 +79,7 @@
       <div class="gp-header-inner">
         <a class="gp-brand" href="./gakumas-player.html" aria-label="Gakuen Idolmaster Player"><img src="./assets/logo.png" alt=""></a>
         <div class="gp-header-actions">
-          <a class="gp-pill" href="./sandbox-home.html" style="text-decoration:none" aria-label="初星日常沙盒" title="初星日常沙盒"><svg aria-hidden="true"><use href="#gpStar"/></svg><span>日常沙盒</span></a>
+          <a class="gp-pill" href="./sandbox-home.html?from=home" style="text-decoration:none" aria-label="初星日常沙盒" title="初星日常沙盒"><svg aria-hidden="true"><use href="#gpStar"/></svg><span>日常沙盒</span></a>
           <button id="gpNoticesBtn" class="gp-pill gp-notices-button" type="button" aria-label="通知" title="通知"><svg aria-hidden="true"><use href="#gpBell"/></svg><span>通知</span><b id="gpNoticesBadge" class="gp-notices-badge" hidden></b></button>
           <button id="gpHeaderChatBtn" class="gp-pill gp-pill-mint" type="button" aria-label="闲聊" title="闲聊"><svg aria-hidden="true"><use href="#gpChat"/></svg><span>闲聊</span></button>
           <button id="gpSettingsBtn" class="gp-pill" type="button" aria-label="设置" title="设置"><svg aria-hidden="true"><use href="#gpGear"/></svg><span>设置</span></button>
@@ -203,6 +204,7 @@
             <div class="gp-script-tools" role="toolbar" aria-label="脚本操作">
               <button id="gpSavedJobsBtn" class="gp-tool" type="button" hidden><svg aria-hidden="true"><use href="#gpDoc"/></svg><span>打开已保存脚本</span></button>
               <button id="gpCopyBtn" class="gp-tool" type="button"><svg aria-hidden="true"><use href="#gpCopy"/></svg><span>复制</span></button>
+              <button id="gpTranslateBtn" class="gp-tool" type="button" title="使用当前 AI 接口，为缺少中文译文的日文台词逐句补齐1:1白描译文"><svg aria-hidden="true"><use href="#gpDoc"/></svg><span>补齐中文译文</span></button>
               <button id="gpScriptEditorBtn" class="gp-tool" type="button"><svg aria-hidden="true"><use href="#gpPen"/></svg><span>在编辑器中修改</span></button>
               <button id="gpClearBtn" class="gp-tool" type="button"><svg aria-hidden="true"><use href="#gpTrash"/></svg><span>清空</span></button>
             </div>
@@ -210,6 +212,7 @@
             <p id="gpScriptStatus" class="gp-status" role="status">还没有 Beat 脚本。</p>
             <div class="gp-script-actions">
               <button id="gpContinueBtn" class="gp-capsule gp-capsule-outline" type="button" hidden><span>继续生成</span><svg aria-hidden="true"><use href="#gpArrow"/></svg></button>
+              <button id="gpExportMp4Btn" class="gp-capsule gp-capsule-outline" type="button" disabled title="通过本机 OBS 以 1920×1080 自动播放并导出带声音的 MP4"><svg aria-hidden="true"><use href="#gpArrow"/></svg><span>导出 MP4（OBS）</span></button>
               <button id="gpPlayBtn" class="gp-capsule gp-capsule-play" type="button" disabled><svg aria-hidden="true"><use href="#gpPlay"/></svg><span>开始播放</span></button>
             </div>
           </section>
@@ -232,6 +235,7 @@
           <img id="beatSpeakerPortrait" class="beat-speaker-portrait" hidden alt="" draggable="false">
           <div class="speaker-plate"><strong id="beatSpeaker"></strong></div>
           <p id="beatText"></p>
+          <p id="beatOriginalText" class="beat-original-text" lang="ja" hidden></p>
           <button id="advanceBeatBtn" class="dialogue-advance" type="button" aria-label="下一段"></button>
         </div>
         <div id="beatChoices" class="beat-choices" hidden><div id="beatChoiceList" class="beat-choice-list"></div></div>
@@ -283,6 +287,7 @@
           <option value="jsna">十王星南</option>
           <option value="hmsz">秦谷美铃</option>
           <option value="atbm">雨夜燕</option>
+          <option value="hkne">冰渡香名江</option>
         </select>
       </label>
       <input id="chatInput" type="text" maxlength="1200" placeholder="对她说点什么" autocomplete="off" enterkeyhint="send" aria-label="闲聊输入">
@@ -307,7 +312,7 @@
       <section id="gpHistoryPanel" class="gp-memory-panel" role="tabpanel" aria-labelledby="gpHistoryTab" hidden>
         <label class="gp-memory-idol">查看偶像的聊天记忆
           <select id="gpMemoryIdol">
-            <option>藤田琴音</option><option>花海咲季</option><option>月村手毬</option><option>花海佑芽</option><option>有村麻央</option><option>仓本千奈</option><option>葛城莉莉娅</option><option>紫云清夏</option><option>筱泽广</option><option>姬崎莉波</option><option>十王星南</option><option>秦谷美铃</option><option>雨夜燕</option>
+            <option>藤田琴音</option><option>花海咲季</option><option>月村手毬</option><option>花海佑芽</option><option>有村麻央</option><option>仓本千奈</option><option>葛城莉莉娅</option><option>紫云清夏</option><option>筱泽广</option><option>姬崎莉波</option><option>十王星南</option><option>秦谷美铃</option><option>雨夜燕</option><option>冰渡香名江</option>
           </select>
         </label>
         <p id="gpMemoryCount" class="gp-memory-count"></p>
@@ -450,9 +455,10 @@
   <textarea id="beatScript" hidden></textarea>
   <input id="beatAutoPlay" type="checkbox" checked hidden>
   <span id="beatShot" hidden></span><span id="beatStatus" hidden></span><ul id="beatDiagnostics" hidden></ul>
-  <script src="./fish-tts.js?v=producer-voice-v1"></script>
+  <script src="./fish-tts.js?v=20261226-tts-cancel-v1"></script>
   <script type="module" src="./gakumas-player/notices.js?v=1"></script>
-  <script type="module" src="./gakumas-player/gakumas-gakuen.js?v=20261107-gakuen-v1"></script>
-  <script type="module" src="./gakumas-player/gakumas-player.js?v=20261216-gemini-toggle-v1"></script>
+  <script type="module" src="./gakumas-player/gakumas-gakuen.js?v=20261226-hkne-keyart-v1"></script>
+  <script type="module" src="./gakumas-player/gakumas-player.js?v=20261226-tts-cancel-v1"></script>
+  <script type="module" src="./pwa-register.js?v=20261226-private-cloud-v1"></script>
 </body>
 </html>

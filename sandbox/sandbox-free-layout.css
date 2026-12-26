@@ -11,6 +11,17 @@
   --pad: min(32 * var(--u), 3.8vh);
   --shadow: 0 6px 22px #12264020, 0 1px 3px #1226401c;
 }
+.sandbox-home-app[data-free-mode] .free-start {
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding:
+    max(20px, env(safe-area-inset-top, 0px))
+    max(18px, env(safe-area-inset-right, 0px))
+    max(24px, env(safe-area-inset-bottom, 0px))
+    max(18px, env(safe-area-inset-left, 0px));
+}
+@media (max-height: 760px), (max-width: 360px) {
+  .sandbox-home-app[data-free-mode] .free-start { align-content: start; }
+}
 .sandbox-home-app .sandbox-stage { aspect-ratio: auto; max-width: none; max-height: none; }
 .free-hud, #freeSheet, .free-playback {
   font: 600 calc(16 * var(--u))/1.4 "Microsoft YaHei UI", "PingFang SC", sans-serif;

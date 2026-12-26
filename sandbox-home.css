@@ -28,6 +28,26 @@ body.sandbox-home-page {
   box-shadow: 0 20px 58px rgba(84, 48, 20, .25);
 }
 
+@media (max-width: 540px) and (orientation: portrait) {
+  .sandbox-home-app {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100svh;
+    max-height: none;
+  }
+}
+
+@media (orientation: landscape) and (max-width: 960px) and (max-height: 520px) {
+  body.sandbox-home-page::after {
+    content: "请将手机旋转为竖屏使用沙盒";
+    position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center; padding: 24px;
+    background: linear-gradient(155deg, #fff3d9, #e7bd86); color: #5d3320;
+    font: 800 17px/1.6 system-ui, -apple-system, "Microsoft YaHei", sans-serif; text-align: center;
+    letter-spacing: .08em; pointer-events: auto;
+  }
+}
+
 .sandbox-topbar {
   position: absolute;
   z-index: 96;
@@ -2009,3 +2029,316 @@ body.sandbox-home-page {
 .sp-sticker-cell:hover:not(:disabled) { background: #e9edf2; }
 .sp-sticker-cell:disabled { cursor: wait; opacity: .5; }
 .sp-sticker-cell img { width: 72px; height: 72px; object-fit: contain; }
+
+/* Private-cloud produce save browser */
+.sandbox-cloud-dialog {
+  width: min(94vw, 480px); max-width: none; max-height: calc(100dvh - 24px); padding: 0; margin: auto;
+  border: 0; border-radius: 24px; background: transparent; color: var(--sandbox-ink, #443a32); overflow: visible;
+}
+.sandbox-cloud-dialog::backdrop { background: rgba(34, 22, 18, .56); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.sandbox-cloud-dialog[open] { animation: sandbox-cloud-in .24s ease both; }
+.sandbox-cloud-dialog-card {
+  display: flex; flex-direction: column; max-height: inherit; overflow: hidden; border-radius: 24px;
+  background: #fffaf2; box-shadow: 0 26px 70px rgba(40, 20, 10, .38), 0 0 0 1px rgba(255, 255, 255, .75);
+}
+.sandbox-cloud-dialog-card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 18px 10px; }
+.sandbox-cloud-dialog-card > header small { display: block; color: #a45d28; font: 900 10px/1.2 system-ui, sans-serif; letter-spacing: .18em; }
+.sandbox-cloud-dialog-card > header h2 { margin: 3px 0 0; color: #3d2b22; font-size: 20px; line-height: 1.25; }
+.sandbox-cloud-dialog-card > header button { flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #f3e4d2; color: #70452a; font-size: 22px; cursor: pointer; }
+.sandbox-cloud-dialog-hint, .sandbox-cloud-dialog-status { margin: 0; padding: 0 18px 10px; font-size: 12.5px; line-height: 1.55; color: #746052; }
+.sandbox-cloud-dialog-status { min-height: 1.5em; padding-bottom: 8px; font-weight: 800; }
+.sandbox-cloud-dialog-status[data-tone="error"] { color: #b33f36; }
+.sandbox-cloud-list { display: grid; align-content: start; gap: 8px; min-height: 96px; padding: 0 14px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.sandbox-cloud-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 12px;
+  border: 1px solid rgba(137, 91, 54, .18); border-radius: 15px; background: #fff; cursor: pointer;
+}
+.sandbox-cloud-row:has(input:checked) { border-color: #e17a38; background: #fff5e9; box-shadow: 0 0 0 2px rgba(225, 122, 56, .14); }
+.sandbox-cloud-row input { width: 19px; height: 19px; margin: 2px 0 0; accent-color: #e57634; }
+.sandbox-cloud-row-main { min-width: 0; display: grid; gap: 3px; }
+.sandbox-cloud-row-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sandbox-cloud-row-title strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #3d2b22; }
+.sandbox-cloud-row-badge { flex: none; padding: 2px 7px; border-radius: 99px; background: #e8f7ef; color: #17765a; font-size: 10px; font-weight: 900; }
+.sandbox-cloud-row-meta, .sandbox-cloud-row-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #78675b; font-size: 11.5px; }
+.sandbox-cloud-empty { display: grid; place-items: center; min-height: 110px; padding: 18px; border: 1px dashed rgba(137, 91, 54, .28); border-radius: 15px; color: #806d60; font-size: 13px; text-align: center; }
+.sandbox-cloud-dialog-card > footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(137, 91, 54, .12); background: rgba(255, 250, 242, .96); }
+.sandbox-cloud-dialog-card button { min-height: 44px; border: 1px solid rgba(137, 91, 54, .24); border-radius: 13px; background: #fff; color: #5f3d29; font: inherit; font-size: 13px; font-weight: 900; cursor: pointer; }
+.sandbox-cloud-dialog-card button:disabled { opacity: .45; cursor: not-allowed; }
+.sandbox-cloud-dialog-card button.is-primary { border-color: transparent; background: linear-gradient(120deg, #f28a35, #ee6b67); color: #fff; box-shadow: 0 8px 18px rgba(226, 91, 61, .24); }
+.sandbox-cloud-conflict-actions { display: grid; gap: 9px; padding: 2px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+@keyframes sandbox-cloud-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@media (max-width: 380px) {
+  .sandbox-cloud-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .sandbox-cloud-dialog-card > header { padding: 15px 14px 8px; }
+  .sandbox-cloud-dialog-hint, .sandbox-cloud-dialog-status { padding-left: 14px; padding-right: 14px; }
+  .sandbox-cloud-list { padding-left: 10px; padding-right: 10px; }
+}
+
+/* ==========================================================================
+   Phone portrait refinement for the daily produce sandbox.
+   Scoped away from the free-roam app and desktop layout.
+   ========================================================================== */
+@media (max-width: 440px) and (orientation: portrait) {
+  .sandbox-home-app:not([data-free-mode]) {
+    --sm-top: max(8px, env(safe-area-inset-top, 0px));
+    --sm-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Three clear rows: date/time/idol, five time slots, four resources. */
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-topbar {
+    min-height: calc(var(--sm-top) + 128px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: var(--sm-top) 8px 8px;
+    background: linear-gradient(180deg, rgba(255, 244, 216, .97), rgba(255, 244, 216, .68) 76%, rgba(255, 244, 216, 0));
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-day-chip {
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-day-chip strong { font-size: 22px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-time-pill {
+    min-width: 0;
+    min-height: 42px;
+    padding: 4px 10px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-idol-select button { min-height: 36px; }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-bar {
+    top: calc(var(--sm-top) + 56px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 18px;
+    transform: none;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-pip {
+    min-width: 0;
+    padding: 4px 2px;
+    font-size: 10px;
+    text-align: center;
+  }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-resource-strip {
+    position: absolute;
+    top: calc(var(--sm-top) + 94px);
+    left: 8px;
+    right: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-resource-strip span {
+    min-width: 0;
+    min-height: 27px;
+    padding: 4px 10px 4px 16px;
+    justify-content: flex-start;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-resource-strip strong { font-size: 10.5px; }
+
+  /* Secondary HUD controls sit below the header instead of over the scene card. */
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-corner-actions {
+    top: calc(var(--sm-top) + 132px);
+    bottom: auto;
+    left: 8px;
+    right: auto;
+    gap: 6px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-stage .beat-view-tools {
+    top: calc(var(--sm-top) + 132px);
+    left: 82px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-banner {
+    top: calc(var(--sm-top) + 132px);
+    right: 8px;
+    width: 118px;
+    min-height: 0;
+    padding: 7px 8px;
+    border-radius: 14px 4px 14px 4px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-banner small { font-size: 7.5px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-banner strong { font-size: 11px; line-height: 1.25; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-banner em { display: none; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-banner br { display: none; }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) #sandboxConditionChip,
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) #sandboxWeatherChip {
+    top: calc(var(--sm-top) + 188px);
+    right: 8px;
+    max-width: 118px;
+    padding: 3px 9px 3px 3px;
+    font-size: 9px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .gk-hud-right:has(#sandboxConditionChip:not([hidden])) #sandboxWeatherChip {
+    top: calc(var(--sm-top) + 218px);
+  }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .gk-hud-left {
+    top: calc(var(--sm-top) + 176px);
+    left: 8px;
+    width: 124px;
+  }
+
+  /* Four utility shortcuts become a compact 2x2 cluster. */
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions {
+    top: calc(var(--sm-top) + 216px);
+    right: 8px;
+    width: 92px;
+    grid-template-columns: repeat(2, 44px);
+    gap: 6px 4px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions button {
+    width: 44px;
+    min-height: 44px;
+    gap: 1px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions span { width: 34px; height: 34px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions b { font-size: 7.5px; }
+  .sandbox-home-app:not([data-free-mode]):has(#sandboxConditionChip:not([hidden])) .sandbox-side-actions {
+    top: calc(var(--sm-top) + 246px);
+  }
+
+  /* Decision cards and chat content leave a dedicated strip for playback controls. */
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-chooser {
+    top: auto;
+    left: 8px;
+    right: 52px;
+    bottom: calc(180px + var(--sm-bottom));
+    width: auto;
+    max-height: min(36dvh, 290px);
+    padding: 11px;
+    transform: none;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-chooser h3 { font-size: 14px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-chooser p { font-size: 10.5px; line-height: 1.45; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-options button { padding: 7px 7px 7px 5px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-slot-options button small { font-size: 9.5px; }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-dialogue-stack {
+    left: 8px;
+    right: 52px;
+    bottom: calc(76px + var(--sm-bottom));
+    width: auto;
+    gap: 4px;
+    transform: none;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-stage-commands { gap: 4px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-bond-button {
+    min-height: 26px;
+    padding: 3px 10px;
+    font-size: 10px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-live-chat {
+    grid-template-columns: minmax(0, 1fr) 42px 44px;
+    gap: 4px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-live-chat #chatInput {
+    min-width: 0;
+    min-height: 34px;
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-live-chat button {
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-live-chat-status {
+    display: -webkit-box;
+    max-height: 3.4em;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    padding: 3px 7px;
+    border-radius: 10px;
+    background: rgba(48, 39, 34, .5);
+    font-size: 9.5px;
+    line-height: 1.35;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-live-chat-status:empty { display: none; }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-player-toolbar {
+    left: auto;
+    right: 8px;
+    bottom: calc(78px + var(--sm-bottom));
+    flex-direction: column;
+    gap: 4px;
+    transform: none;
+  }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-bottom-nav {
+    left: 0;
+    width: 100%;
+    bottom: 0;
+    min-height: calc(72px + var(--sm-bottom));
+    padding: 7px 6px calc(5px + var(--sm-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-bottom-nav button { min-height: 47px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-bottom-nav button.is-active span {
+    transform: translateY(-4px) scale(1.12);
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-bottom-nav button.is-active b { margin-top: 0; }
+
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-idol-card {
+    bottom: calc(108px + var(--sm-bottom));
+    width: calc(100% - 16px);
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-panel {
+    bottom: calc(78px + var(--sm-bottom));
+    max-height: calc(100% - 232px);
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-produce-board {
+    bottom: calc(72px + var(--sm-bottom));
+  }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-resource-strip b { display: none; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-resource-strip span { padding-left: 15px; }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions {
+    width: 82px;
+    grid-template-columns: repeat(2, 39px);
+  }
+  .sandbox-home-app:not([data-free-mode]):not(.is-desktop-layout) .sandbox-side-actions button { width: 39px; }
+}
+
+/* Keep the outing map behind the floating header and navigation on phone portrait. */
+@media (max-width: 440px) and (orientation: portrait) {
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-panel[data-panel-kind="map"] {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+    max-height: none;
+  }
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-topbar {
+    background: linear-gradient(180deg, rgba(255, 244, 216, .98), rgba(255, 244, 216, .88) 78%, rgba(255, 244, 216, .08));
+  }
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-panel[data-panel-kind="map"] .sandbox-panel-heading {
+    inset: calc(var(--sm-top, max(8px, env(safe-area-inset-top, 0px))) + 128px) 0 auto;
+    padding: 8px 12px 24px;
+    background: linear-gradient(180deg, rgba(255, 245, 223, .96), rgba(255, 245, 223, .76) 62%, rgba(255, 245, 223, 0));
+  }
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-panel[data-panel-kind="map"] .sandbox-map-surface,
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-panel[data-panel-kind="map"] .sandbox-map-canvas {
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+  }
+  .sandbox-home-app.is-map-open:not([data-free-mode]):not(.is-desktop-layout) .sandbox-map-hint {
+    bottom: calc(84px + var(--sm-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}

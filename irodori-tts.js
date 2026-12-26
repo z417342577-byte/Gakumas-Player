@@ -62,6 +62,13 @@ export function normalizeIrodoriCaption(value) {
     return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, IRODORI_CAPTION_LIMIT) : '';
 }
 
+const IRODORI_CLIENT_ID = (() => {
+    try {
+        if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+    } catch {}
+    return `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+})();
+
 export function createIrodoriSpeech(voices, fish = globalThis.HatsuFishTts, { port, protocol } = {}) {
     const characters = IRODORI_CHARACTERS.filter(({ id }) => Object.hasOwn(voices, id));
     const idByReference = new Map(characters.flatMap(({ id }) => {
@@ -79,16 +86,23 @@ export function createIrodoriSpeech(voices, fish = globalThis.HatsuFishTts, { po
     return {
         characters,
         voiceForSpeaker,
-        createRequest({ speaker, text, irodoriCaption }) {
+        createRequest({ speaker, text, irodoriCaption, requestId = '', session = '' }) {
             const voice = voiceForSpeaker(speaker);
             if (!voice) return null;
             const input = text.replace(/\[[^\]]*\]/g, '').replace(/\s{2,}/g, ' ').trim();
             if (!input) return null;
             const style = normalizeIrodoriCaption(irodoriCaption);
             const caption = isProducerSpeaker(speaker) ? normalizeIrodoriCaption(`成人男性の声。${style}`) : style;
-            const payload = { input, voice, ...(caption ? { caption } : {}), ...(port ? { port } : {}), ...(protocol ? { protocol } : {}) };
+            const basePayload = { input, voice, ...(caption ? { caption } : {}), ...(port ? { port } : {}), ...(protocol ? { protocol } : {}) };
+            const sessionId = session ? `${IRODORI_CLIENT_ID}:${String(session).slice(0, 120)}` : '';
+            const beatRequestId = requestId ? String(requestId).slice(0, 160) : '';
+            const payload = {
+                ...basePayload,
+                ...(sessionId ? { session: sessionId } : {}),
+                ...(beatRequestId ? { requestId: beatRequestId } : {}),
+            };
             return {
-                key: JSON.stringify(payload),
+                key: JSON.stringify(basePayload),
                 async synthesize(signal) {
                     const response = await fetch('/api/irodori-tts', {
                         method: 'POST',

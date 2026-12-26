@@ -257,7 +257,7 @@ export function createStateModifierModal({
             <button type="button" class="fcheat-btn is-accent" data-fc-unlock-tcg>🃏 全卡牌 ×2 + 自动组满三套 30 张卡组</button>
             <button type="button" class="fcheat-btn" data-fc-unlock-shop>🎁 商城全礼物/体力药 +3 & 全秘籍/香水解锁</button>
             <button type="button" class="fcheat-btn" data-fc-unlock-outfits>👗 解锁全部服装</button>
-            <button type="button" class="fcheat-btn" data-fc-meet-all>🌟 全校 13 位偶像已认识 + 好感 60</button>
+            <button type="button" class="fcheat-btn" data-fc-meet-all>🌟 全校 ${FREE_SANDBOX_CAST.length} 位偶像已认识 + 好感 60</button>
           </div>
         </section>
       </div>
@@ -573,7 +573,7 @@ export function createStateModifierModal({
           unlockedCap: Math.max(Number(e.unlockedCap) || 20, 70),
         };
       }
-      commit({ ...state, roster: nextRoster }, '全校 13 位偶像已设为「已认识 + 好感 60」。', { refreshStage: true });
+      commit({ ...state, roster: nextRoster }, `全校 ${FREE_SANDBOX_CAST.length} 位偶像已设为「已认识 + 好感 60」。`, { refreshStage: true });
     }
   });
 

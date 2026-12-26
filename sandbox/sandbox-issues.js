@@ -38,7 +38,9 @@ function escapeBeat(value) {
 
 function shortName(idolId) {
   const name = text(idolId, 20);
-  return name === '藤田琴音' ? '琴音' : name || '担当';
+  if (name === '藤田琴音') return '琴音';
+  if (name === '冰渡香名江') return '香名江';
+  return name || '担当';
 }
 
 function emptyItem() {

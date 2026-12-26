@@ -10,7 +10,10 @@ const IS_ST_HOST_URL = (() => {
 export const DEFAULT_FISH_TTS_PROXY = (() => {
     const location = globalThis.location;
     if (IS_ST_HOST_URL) return REMOTE_FISH_TTS_PROXY;
-    return location?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(location.hostname)
+    const hostname = String(location?.hostname || '').toLowerCase();
+    const loopback = ['127.0.0.1', 'localhost'].includes(hostname);
+    const privateCloudOrigin = location?.protocol === 'https:' && (loopback || /\.ts\.net$/i.test(hostname));
+    return ((location?.protocol === 'http:' && loopback) || privateCloudOrigin)
         ? new URL('/api/fish-tts', location.origin).href
         : REMOTE_FISH_TTS_PROXY;
 })();

@@ -4,7 +4,7 @@ import { calendarPromptLine } from './sandbox-calendar.js?v=20261202-calendar-ti
 
 export const STORY_IDOLS = Object.freeze([
   '藤田琴音', '月村手毬', '花海咲季', '紫云清夏', '葛城莉莉娅', '筱泽广',
-  '花海佑芽', '秦谷美铃', '仓本千奈', '十王星南', '雨夜燕', '有村麻央', '姬崎莉波',
+  '花海佑芽', '秦谷美铃', '仓本千奈', '十王星南', '雨夜燕', '有村麻央', '姬崎莉波', '冰渡香名江',
 ]);
 
 const IDOL_ALIASES = Object.freeze({
@@ -21,6 +21,7 @@ const IDOL_ALIASES = Object.freeze({
   雨夜燕: '雨夜燕', 燕: '雨夜燕',
   有村麻央: '有村麻央', 麻央: '有村麻央',
   姬崎莉波: '姬崎莉波', 姫崎莉波: '姬崎莉波', 莉波: '姬崎莉波',
+  冰渡香名江: '冰渡香名江', 氷渡香名江: '冰渡香名江', 香名江: '冰渡香名江',
 });
 
 const LOCATION_IDS = new Set(SANDBOX_LOCATIONS.map((location) => location.id));

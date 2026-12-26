@@ -54,6 +54,11 @@ test('opening modes: encounter starts solo without produced idol; picked starts 
   assert.equal(picked.roster.jsna.met, true);
   assert.equal(picked.companions[0].idolId, 'jsna');
 
+  const kanae = createFreeSandboxState({ startMode: 'picked', initialIdolId: '香名江', romanceMode: 'monogamy' });
+  assert.equal(kanae.roster.hkne.name, '冰渡香名江');
+  assert.equal(kanae.roster.hkne.isProduced, true);
+  assert.equal(kanae.companions[0].idolId, 'hkne');
+
   const multi = recruitAsProduced(picked, '藤田琴音');
   assert.equal(multi.roster.jsna.isProduced, true);
   assert.equal(multi.roster.fktn.isProduced, true);

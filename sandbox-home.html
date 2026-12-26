@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f4d7b0">
   <title>初星日常沙盒</title>
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./beat-player.css?v=20261106-hide-2d-floor-v1">
-  <link rel="stylesheet" href="./sandbox-home.css?v=20261208-phone-notify-v1">
+  <link rel="stylesheet" href="./sandbox-home.css?v=20261226-map-cover-v1">
   <link rel="stylesheet" href="./sandbox/sandbox-smash.css?v=20261204-smash-v1">
   <link rel="stylesheet" href="./sandbox/sandbox-day-flip.css?v=20261205-day-flip-v1">
-  <link rel="stylesheet" href="./sandbox/sandbox-start.css?v=20261209-home-v1">
+  <link rel="stylesheet" href="./sandbox/sandbox-start.css?v=20261226-private-cloud-v1">
   <script type="importmap">
     {
       "imports": {
@@ -60,6 +61,11 @@
           <div class="sh-pane-head"><strong>选择担当偶像</strong><span>当前：<b id="sandboxStartPicked">藤田琴音</b></span></div>
           <div id="sandboxStartIdols" class="sandbox-start-idols sh-idol-grid" role="listbox" aria-label="担当偶像"></div>
           <button id="sandboxStartBtn" class="sandbox-start-go" type="button">开始育成</button>
+          <div class="sh-cloud-actions">
+            <button id="sandboxStartLoadBtn" class="sh-cloud-btn" type="button">载入育成</button>
+            <button id="sandboxStartDeleteBtn" class="sh-cloud-btn is-danger" type="button">删除育成</button>
+          </div>
+          <p id="sandboxCloudStatus" class="sh-cloud-status" role="status">正在检查私有云连接…</p>
           <div class="sh-pane-links">
             <button id="sandboxStartImportBtn" class="sh-text-btn" type="button">导入育成存档 (.json)</button>
           </div>
@@ -240,6 +246,11 @@
           </div>
           <label for="sandboxApiModel">模型</label>
           <input id="sandboxApiModel" type="text" placeholder="模型名" autocomplete="off" spellcheck="false">
+          <div class="sandbox-settings-toggle" style="margin-top:8px;">
+            <label for="sandboxRequestProtocol">开启 Gemini 破甲</label>
+            <input id="sandboxRequestProtocol" type="checkbox">
+          </div>
+          <p class="sandbox-settings-note">默认关闭（标准对话协议，兼容所有模型）。开启后走琴音协议（kotone_reply + 零隐式思考），推荐用于 Gemini 系列模型。</p>
         </section>
         <section class="sandbox-settings-section">
           <h3>语音</h3>
@@ -253,6 +264,31 @@
           <input id="sandboxTtsModel" type="text" placeholder="s3-pro-free" autocomplete="off" spellcheck="false">
           <label for="sandboxTtsKey">Fish API Key</label>
           <input id="sandboxTtsKey" type="password" placeholder="只保存在本机" autocomplete="off">
+
+          <div id="sandboxIrodoriSettings" class="sandbox-settings-group" style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(165,108,44,.24);">
+            <h3 style="margin:0;color:#8a5a2c;font-size:12px;">本地 Irodori-TTS（v4.1-Small + LoRA）</h3>
+            <label for="sandboxIrodoriPort">本机端口</label>
+            <input id="sandboxIrodoriPort" type="number" min="1" max="65535" placeholder="7862（留空使用默认端口）" autocomplete="off">
+            <label for="sandboxIrodoriProtocol">接口类型</label>
+            <select id="sandboxIrodoriProtocol">
+              <option value="">按端口选择（7860/7861 为 Gradio，其余 OpenAI 兼容）</option>
+              <option value="openai">OpenAI 兼容 API</option>
+              <option value="gradio">Gradio</option>
+            </select>
+            <div class="sandbox-plan-actions"><button id="sandboxIrodoriCheckBtn" type="button">检测 Irodori-TTS 连接</button></div>
+            <p id="sandboxIrodoriCheckStatus" class="sandbox-settings-note" role="status"></p>
+            <label for="sandboxIrodoriCharacter">角色</label>
+            <select id="sandboxIrodoriCharacter"></select>
+            <label for="sandboxIrodoriVoice">Irodori Voice ID</label>
+            <input id="sandboxIrodoriVoice" type="text" maxlength="256" list="sandboxIrodoriVoiceList" placeholder="例如 misuzu 或 hmsz" autocomplete="off" spellcheck="false">
+            <datalist id="sandboxIrodoriVoiceList">
+              <option value="misuzu">misuzu · 秦谷美铃 / 秦谷美鈴 LoRA（small）</option>
+              <option value="misuzu_lora">misuzu_lora · misuzu 别名</option>
+              <option value="hmsz">hmsz · misuzu 别名</option>
+              <option value="hataya_misuzu">hataya_misuzu · misuzu 别名</option>
+            </datalist>
+            <p class="sandbox-settings-note">接口由本地启动器固定为 Aratako/Irodori-TTS-v4.1-Small，并按 Voice ID 自动加载 LoRA 目录中的 small 适配器。可用：<code>misuzu</code>（别名 <code>misuzu_lora</code>、<code>hmsz</code>、<code>hataya_misuzu</code>）。留空则该角色回退 Fish Audio。</p>
+          </div>
         </section>
         <section class="sandbox-settings-section">
           <h3>画面</h3>
@@ -351,6 +387,37 @@
       </div>
     </div>
 
+    <dialog id="sandboxCloudSavesDialog" class="sandbox-cloud-dialog" aria-labelledby="sandboxCloudDialogTitle">
+      <div class="sandbox-cloud-dialog-card">
+        <header>
+          <div><small>PRIVATE CLOUD</small><h2 id="sandboxCloudDialogTitle">云端育成存档</h2></div>
+          <button id="sandboxCloudDialogClose" type="button" aria-label="关闭云端存档列表">×</button>
+        </header>
+        <p id="sandboxCloudDialogHint" class="sandbox-cloud-dialog-hint"></p>
+        <p id="sandboxCloudDialogStatus" class="sandbox-cloud-dialog-status" role="status"></p>
+        <div id="sandboxCloudSavesList" class="sandbox-cloud-list"></div>
+        <footer>
+          <button id="sandboxCloudCancel" type="button">取消</button>
+          <button id="sandboxCloudConfirm" class="is-primary" type="button" disabled>载入所选</button>
+        </footer>
+      </div>
+    </dialog>
+    <dialog id="sandboxCloudConflictDialog" class="sandbox-cloud-dialog" aria-labelledby="sandboxCloudConflictTitle">
+      <div class="sandbox-cloud-dialog-card">
+        <header>
+          <div><small>SYNC CONFLICT</small><h2 id="sandboxCloudConflictTitle">云存档冲突</h2></div>
+          <button id="sandboxCloudConflictClose" type="button" aria-label="关闭冲突提示">×</button>
+        </header>
+        <p class="sandbox-cloud-dialog-hint">这条育成已在其他设备更新。请选择后续处理方式，系统不会自动覆盖任何一边。</p>
+        <p id="sandboxCloudConflictStatus" class="sandbox-cloud-dialog-status" role="status"></p>
+        <div class="sandbox-cloud-conflict-actions">
+          <button id="sandboxCloudConflictLoadBtn" class="is-primary" type="button">载入云端版本</button>
+          <button id="sandboxCloudConflictSaveNewBtn" type="button">把本机进度另存为新育成</button>
+          <button id="sandboxCloudConflictCancelBtn" type="button">暂时保留本地，稍后处理</button>
+        </div>
+      </div>
+    </dialog>
+
     <section id="sandboxPhone" class="sandbox-phone" hidden aria-label="小手机">
       <div class="sandbox-phone-bezel" role="dialog" aria-modal="true" aria-labelledby="sandboxPhoneGreeting">
         <div class="sandbox-phone-notch" aria-hidden="true"></div>
@@ -434,8 +501,9 @@
 
   <textarea id="beatScript" hidden></textarea>
   <span id="beatProgress" hidden></span><span id="beatShot" hidden></span><span id="beatStatus" hidden></span><ul id="beatDiagnostics" hidden></ul>
-  <script src="./fish-tts.js?v=20261106-tts-host-v1"></script>
+  <script src="./fish-tts.js?v=20261226-tts-cancel-v1"></script>
   <script src="./playlist-data.js?v=20261027-phone-v1"></script>
-  <script type="module" src="./sandbox/sandbox-home.js?v=20261209-home-v1"></script>
+  <script type="module" src="./sandbox/sandbox-home.js?v=20261226-tts-cancel-v1"></script>
+  <script type="module" src="./pwa-register.js?v=20261226-private-cloud-v1"></script>
 </body>
 </html>

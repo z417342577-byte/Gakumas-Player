@@ -132,6 +132,12 @@ export const GIFT_PREFERENCES = Object.freeze({
     dislike: Object.freeze(['cute']),
     note: '严苛自律的学生会副会长，偏爱实用、有助于发声与训练的专业好物；对过于甜美可爱的星星发夹等小物会立刻板着脸嫌弃“太不合副会长体统”，哪怕私下其实悄悄喜欢精美小挂件。',
   }),
+  冰渡香名江: Object.freeze({
+    love: Object.freeze(['sweets', 'practical']),
+    like: Object.freeze(['food', 'luxury']),
+    dislike: Object.freeze([]),
+    note: '仓本家的侍从，平时研究茶饮和点心，也重视能让日常更妥当的实用礼物；收到精致茶点和有品位的东西会认真道谢，暂时没有发现她明确讨厌的物品。',
+  }),
 });
 
 /** 送礼的好感与减压：按反应分档。同一样东西再送，好感减半。 */
@@ -175,5 +181,6 @@ export const CONSOLE_GAME = Object.freeze({
     有村麻央: Object.freeze({ behind: 'attack', note: '格斗技特长的正统派强攻打法，落后时依然堂堂正正正面抢攻、绝不耍小聪明；赢了会帅气地伸手拉制作人起身，输了则会认真复盘招式要求再战。' }),
     姬崎莉波: Object.freeze({ behind: 'guard', note: '温柔稳健的防守反击型，一边关切地问制作人手累不累一边精准挡下连招；赢了会笑着摸摸头安慰“下次姐姐让你一局哦”，输了也只是温柔拍手称赞。' }),
     雨夜燕: Object.freeze({ behind: 'throw', note: '胜负欲极强，一落后就眉头紧锁、绝不接受“第二名”，会抓住破绽果断投技反杀；输了会板着脸嘴硬“再来一局，我绝不会连输两次！”，赢了则难掩得意地哼一声。' }),
+    冰渡香名江: Object.freeze({ behind: 'guard', note: '习惯先观察对手的出招再谨慎应对，落后时更倾向稳住防守等待破绽；赢了会礼貌地点头，输了也会把这一局认真记下来复盘。' }),
   }),
 });

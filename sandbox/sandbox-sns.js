@@ -47,6 +47,7 @@ function shortName(idolId) {
   if (name === '有村麻央') return '麻央';
   if (name === '姬崎莉波') return '莉波';
   if (name === '雨夜燕') return '燕';
+  if (name === '冰渡香名江') return '香名江';
   return name || '担当';
 }
 

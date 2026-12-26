@@ -14,6 +14,14 @@ export function writeProducerProfile(text, storage = globalThis.localStorage) {
     return profile;
 }
 
+function dispatchSyncChange(detail) {
+    try {
+        if (typeof globalThis.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+            globalThis.dispatchEvent(new CustomEvent('hatsu-sync-local-change', { detail }));
+        }
+    } catch { /* Sync hooks are optional outside the browser. */ }
+}
+
 function recallTerms(query) {
     const terms = new Set(String(query || '').toLowerCase().match(/[a-z0-9_-]{3,}/g) || []);
     const stop = new Set(['我们', '你们', '这个', '那个', '什么', '怎么', '可以', '一下', '今天', '现在', '记得', '之前', '时候', '是不是', '有没有']);
@@ -109,6 +117,7 @@ export function createChatMemoryStore({ indexedDB = globalThis.indexedDB, keyRan
             };
             // One transaction keeps the producer line and the answer together.
             await transaction('readwrite', (store, done) => { store.put(exchange); done(exchange); });
+            dispatchSyncChange({ domain: 'chatMemory', id: exchange.id });
             return exchange;
         },
         async list(idolId, { offset = 0, limit = 30 } = {}) {
@@ -134,17 +143,47 @@ export function createChatMemoryStore({ indexedDB = globalThis.indexedDB, keyRan
                 request.onsuccess = () => done(request.result);
             });
         },
+        async allExchangeRecords() {
+            return transaction('readonly', (store, done) => {
+                const request = store.getAll();
+                request.onsuccess = () => done(request.result);
+            });
+        },
+        async importMany(exchanges) {
+            const list = (Array.isArray(exchanges) ? exchanges : []).filter(exchange =>
+                exchange && typeof exchange === 'object' && exchange.id && exchange.idolId
+                && exchange.user && exchange.assistant && Number.isFinite(Number(exchange.createdAt)));
+            if (!list.length) return 0;
+            await transaction('readwrite', (store, done) => {
+                for (const exchange of list) store.put(exchange);
+                done(list.length);
+            });
+            return list.length;
+        },
+        async removeMany(ids) {
+            const list = [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id || '').trim()).filter(Boolean))];
+            if (!list.length) return 0;
+            await transaction('readwrite', (store, done) => {
+                for (const id of list) store.delete(id);
+                done(list.length);
+            });
+            return list.length;
+        },
         async context(idolId, query) { return selectChatMemory(await this.all(idolId), query); },
         async clear(idolId) {
-            return transaction('readwrite', (store, done) => {
+            const deleted = [];
+            const result = await transaction('readwrite', (store, done) => {
                 const request = store.index('idolCreatedAt').openCursor(range(idolId));
                 request.onsuccess = () => {
                     const cursor = request.result;
                     if (!cursor) { done(true); return; }
+                    deleted.push(String(cursor.value?.id || ''));
                     cursor.delete();
                     cursor.continue();
                 };
             });
+            dispatchSyncChange({ domain: 'chatMemory', deleted: deleted.filter(Boolean) });
+            return result;
         },
     };
 }

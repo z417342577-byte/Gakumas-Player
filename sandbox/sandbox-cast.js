@@ -32,6 +32,8 @@ const KNOWN_IDOL_ALIASES = Object.freeze({
   '姫崎莉波': '姫崎莉波',
   '十王星南': '十王星南',
   '雨夜燕': '雨夜燕',
+  '冰渡香名江': '冰渡香名江',
+  '氷渡香名江': '冰渡香名江',
 });
 
 export const SCENE_CAST_IDOLS = Object.freeze([...new Set(Object.values(KNOWN_IDOL_ALIASES))]);

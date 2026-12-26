@@ -3,7 +3,7 @@ import { createSceneDirector } from './live-portrait.js?v=20261212-lipsync-overo
 import { resolveSharedStageMode } from './stage-mode.js?v=20261112-single-renderer-v1';
 import { performanceRecommendations } from './performance-monitor-core.js?v=20261030-perf-diagnostic-v2';
 import { sceneIdolId } from './scene-protocol.js?v=20261111-hkne-motions-v1';
-import { buildStageSlides, cameraWalkOffset, parseBeatScript, resolveActorPoses, resolveBeatCue } from './beat-protocol.js?v=20261212-seated-posture-v1';
+import { buildStageSlides, cameraWalkOffset, parseBeatScript, resolveActorPoses, resolveBeatCue } from './beat-protocol.js?v=20261217-bilingual-dialogue-v1';
 import { applyActorPose, applyCameraPose } from './scene-free-look.js?v=20261103-camera-lens-v1';
 import { BeatScenePool } from './beat-scene-pool.js?v=20261202-bg-return-v1';
 import { isBeatScene } from './beat-background-assets.js?v=20261108-chat-clock-v1';
@@ -132,6 +132,7 @@ export class BeatPlayerApp {
             progress: getElement(root, 'beatProgress'),
             speaker: getElement(root, 'beatSpeaker'),
             text: getElement(root, 'beatText'),
+            originalText: getElement(root, 'beatOriginalText'),
             shot: getElement(root, 'beatShot'),
             status: getElement(root, 'beatStatus'),
             diagnostics: getElement(root, 'beatDiagnostics'),
@@ -158,6 +159,10 @@ export class BeatPlayerApp {
         this.baseFixedCameraOptions = this.fixedCameraOptions;
         this.defaultCostumes = options.defaultCostumes || {};
         this.producerVoiceEnabled = options.producerVoiceEnabled !== false;
+        // Sandbox role-play often recompiles while the player is talking. Keep
+        // only the current/next voice lines in flight instead of queueing an
+        // entire generated reply on the local TTS GPU.
+        this.voicePrepareWindow = options.voicePrepareWindow === true;
         this.backgroundImages = new Map();
         this.customBackgrounds = new Map();
         this.customBackgroundsReadyState = false;
@@ -430,7 +435,7 @@ export class BeatPlayerApp {
         // A rejected barrier remains rejected for callers, without an unhandled
         // rejection when the user is still looking at the script editor.
         this.preloadPromise.catch(() => {});
-        this.prepareBeatVoices();
+        this.prepareBeatVoices(0, { windowOnly: this.voicePrepareWindow });
         if (this.chatState.active) {
             this.preloadPromise
                 .then(ready => this.finishChatCompile(generation, ready))
@@ -811,7 +816,7 @@ export class BeatPlayerApp {
         await this.goTo(index, { autoplay: true });
     }
 
-    async goTo(index, { autoplay = this.state.playing, playAudio = true } = {}) {
+    async goTo(index, { autoplay = this.state.playing, playAudio = true, playVoice = true } = {}) {
         if (index >= this.compiled.beats.length) {
             if (playAudio) this.beatAudio.clearEffects();
             if (this.compiled.choices?.length === 4 && this.state.selectedChoice < 0) {
@@ -901,9 +906,9 @@ export class BeatPlayerApp {
             if (generation !== this.state.generation) return false;
             this.director.resume();
             this.preactivateUpcoming(index, generation);
-            this.prepareBeatVoices(index, { localOnly: true });
+            this.prepareBeatVoices(index, this.voicePrepareWindow ? { windowOnly: true } : { localOnly: true });
             const revealDuration = this.startDialogueReveal(beat, generation);
-            const voicePlayback = this.playBeatVoice(beat, generation);
+            const voicePlayback = playVoice ? this.playBeatVoice(beat, generation) : Promise.resolve(false);
             if (wipe?.active()) wipe.finish();
             this.setStatus(ready && sceneReady ? `第 ${index + 1} / ${this.compiled.beats.length} 段` : '部分角色或场景资源未就绪，已保留台词和可用内容。');
             if (playAudio) this.applyBeatAudio(beat);
@@ -934,17 +939,18 @@ export class BeatPlayerApp {
         this.producerVoiceEnabled = enabled !== false;
     }
 
-    prepareBeatVoices(start = 0, { localOnly = false } = {}) {
+    prepareBeatVoices(start = 0, { localOnly = false, windowOnly = false } = {}) {
         if (this.exportedVoiceCache || !this.tts?.prepare || !this.ttsSession) return;
         const beats = this.compiled.beats;
-        const end = localOnly ? Math.min(beats.length, start + 2) : beats.length;
+        const end = localOnly || windowOnly ? Math.min(beats.length, start + 2) : beats.length;
         for (let index = start; index < end; index++) {
             const beat = beats[index];
             if (!beat?.ttsText) continue;
             const speakerName = NAME_MAP[beat.speaker] || beat.speaker;
             if (this.producerVoiceEnabled === false && isProducerSpeaker(speakerName)) continue;
             const local = this.tts.usesIrodori?.(speakerName);
-            if (local ? index >= start + 2 : localOnly) continue;
+            if (localOnly && !local) continue;
+            if (local && (localOnly || windowOnly) && index >= start + 2) continue;
             this.tts.prepare({
                 id: beat.id || `${index}`,
                 speaker: speakerName,
@@ -956,10 +962,31 @@ export class BeatPlayerApp {
         }
     }
 
+    async prewarmBeatVoices() {
+        if (!this.tts?.prepare || !this.ttsSession) return 0;
+        const tasks = [];
+        for (let index = 0; index < this.compiled.beats.length; index += 1) {
+            const beat = this.compiled.beats[index];
+            if (!beat?.ttsText) continue;
+            const speakerName = NAME_MAP[beat.speaker] || beat.speaker;
+            if (this.producerVoiceEnabled === false && isProducerSpeaker(speakerName)) continue;
+            tasks.push(this.tts.prepare({
+                id: beat.id || `${index}`,
+                speaker: speakerName,
+                text: beat.ttsText,
+                irodoriCaption: beat.irodoriCaption,
+                session: this.ttsSession,
+                priority: index,
+            }).catch(() => null));
+        }
+        const prepared = await Promise.all(tasks);
+        return prepared.filter(Boolean).length;
+    }
+
     refreshBeatVoices() {
         this.stopTtsLipSync();
         this.ttsSession = this.tts?.beginSession?.() || '';
-        this.prepareBeatVoices(Math.max(0, this.state.current));
+        this.prepareBeatVoices(Math.max(0, this.state.current), { windowOnly: this.voicePrepareWindow });
     }
 
     isTtsLipSyncEnabled() {
@@ -1100,6 +1127,7 @@ export class BeatPlayerApp {
         this.renderSpeaker('制作人');
         this.renderPortrait(null);
         this.elements.text.textContent = choice.text;
+        this.applyDialogueOriginal(null, choice.text);
         this.setStatus(`已选择：${choice.text}`);
     }
 
@@ -1885,6 +1913,7 @@ export class BeatPlayerApp {
         const text = String(beat?.text || '');
         if (!this.dialogueReveal.enabled || !text) {
             if (this.elements.text) this.elements.text.textContent = text;
+            this.applyDialogueOriginal(beat, text);
             return 0;
         }
         this.stopDialogueReveal();
@@ -1894,6 +1923,7 @@ export class BeatPlayerApp {
         this.dialogueReveal.chars = chars;
         this.dialogueReveal.index = 0;
         if (this.elements.text) this.elements.text.textContent = '';
+        this.applyDialogueOriginal(beat, text);
         this.startDialogueRevealAudio(beat.speaker);
         const tick = () => {
             if (!this.dialogueReveal.active || token !== this.dialogueReveal.token) return;
@@ -1952,6 +1982,25 @@ export class BeatPlayerApp {
         return ready.every(Boolean);
     }
 
+    dialogueOriginalFor(beat, primaryText = '') {
+        const original = String(beat?.originalText || beat?.ttsText || '').trim();
+        const primary = String(primaryText || '').trim();
+        return original && original !== primary ? original : '';
+    }
+
+    applyDialogueOriginal(beat, primaryText = '') {
+        const original = this.dialogueOriginalFor(beat, primaryText);
+        const node = this.elements.originalText || this.elements.dialogueCard?.querySelector('.beat-original-text');
+        if (node) {
+            node.textContent = original;
+            node.hidden = !original;
+            if (original) node.setAttribute('lang', 'ja');
+            else node.removeAttribute('lang');
+        }
+        this.elements.dialogueCard?.classList.toggle('has-original', Boolean(original));
+        return original;
+    }
+
     renderBeat(beat) {
         const current = this.state.current;
         if (this.elements.stage) {
@@ -1960,9 +2009,11 @@ export class BeatPlayerApp {
         }
         this.elements.progress.textContent = beat ? `${current + 1} / ${this.compiled.beats.length}` : '—';
         this.renderSpeaker(beat ? (NAME_MAP[beat.speaker] || beat.speaker || '旁白') : '等待播放');
-        this.elements.text.textContent = this.dialogueReveal.enabled && beat?.text
+        const text = String(beat?.text || '');
+        this.elements.text.textContent = this.dialogueReveal.enabled && text
             ? ''
-            : beat?.text || '在左侧输入 Beat，或载入示例开始。';
+            : text || '在左侧输入 Beat，或载入示例开始。';
+        this.applyDialogueOriginal(beat, text);
         this.renderPortrait(beat);
         const presentation = beat ? (this.fixedPresentation || resolveBeatShot(this.compiled.beats, current)) : null;
         this.elements.shot.textContent = beat

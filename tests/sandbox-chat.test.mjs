@@ -54,6 +54,6 @@ test('没有 API 时给出闲聊页提示，沙盒页面接上本地闲聊桥', 
   assert.match(html, /class="sandbox-live-chat"/);
   assert.match(html, /id="chatInput"/);
   assert.match(html, /id="sendChatBtn"/);
-  assert.doesNotMatch(html, /data-panel="chat"/);
+  assert.match(html, /data-panel="chat"/);
   assert.match(html, /fish-tts\.js/);
 });

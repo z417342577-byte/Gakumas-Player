@@ -341,7 +341,16 @@
   .gp-cover-img { object-position: 50% 30%; }
   .gp-idol-picker { gap: 6px 4px; padding: 4px 0; } .gp-idol { width: 56px; } .gp-idol img { width: 48px; height: 48px; }
 }
-@media (max-width: 380px) { .gp-pill span { display: none; } .gp-pill { padding: 0 13px; } .gp-capsule { padding: 0 20px; font-size: 15px; } }
+@media (max-width: 620px) {
+  :root { --gk-gutter: 10px; }
+  .gp-header-inner { gap: 8px; }
+  .gp-brand { flex: none; }
+  .gp-brand img { height: 34px; }
+  .gp-header-actions { gap: 6px; }
+  .gp-pill { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; gap: 0; }
+  .gp-pill span { display: none; }
+  .gp-capsule { padding: 0 20px; font-size: 15px; }
+}
 
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

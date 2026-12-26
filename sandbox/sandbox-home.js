@@ -1,4 +1,4 @@
-import { BeatPlayerApp } from '../beat-player.js?v=20261208-head-height-v1';
+import { BeatPlayerApp } from '../beat-player.js?v=20261226-tts-window-v1';
 import { setLivePictureOptions } from '../live-portrait.js?v=20261202-profile-bytes';
 import { beatActorId } from '../beat-player-core.js?v=20261112-custom-bg-transition-v1';
 import { advanceSandboxMinutes, applyStoryMinutes, buildSandboxSnapshot, createSandboxState, parseSandboxAdvance, parseSandboxClockSet, parseTimeMark, setSandboxClock, validateAction } from './sandbox-core.js?v=20261202-save-export-v1';
@@ -19,10 +19,11 @@ import { applySandboxSaveImport, clearSandboxSave, exportSandboxSaveBundle, form
 import { createLocalChatBridge, normalizeChatReply } from '../beat-chat.js?v=20261208-no-timeout-v1';
 import { TAVERN_SOURCES, TRUNCATED_REPLY_MESSAGE, chatTransport, normalizeChatTransport, normalizeTavernProxy, normalizeTavernSource } from '../chat-transport.js?v=20261121-st-port-v4';
 import { importTavernWorldbook, loadTavernWorldbook } from '../worldbook-scan.js?v=20261205-line-worldbook';
-import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261107-tts-domain-v1';
-import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from './sandbox-chat.js?v=20261121-st-port-v4';
-import { addPhoneFriend, appendPhoneMessage, buildPhoneLineMessages, cleanPhoneReply, defaultPhoneState, mountSandboxPhone, normalizePhoneState, PHONE_IDOL_PROFILES, PHONE_LINE_FORMAT } from './sandbox-phone.js?v=20261208-phone-notify-v1';
-import { mountPhoneNotifier } from './sandbox-phone-notify.js?v=20261208-phone-notify-v1';
+import { applyFishTtsSettings, fishTtsStatus, resolveFishTtsSettings } from '../free-chat-tts.js?v=20261226-private-cloud-v1';
+import { createSandboxIrodoriController } from './sandbox-irodori.js?v=20261226-tts-cancel-v1';
+import { SANDBOX_CHAT_SETTINGS_KEY, buildSandboxChatSettings, mergeStoredChatSettings, readStoredFreeChatSettings } from './sandbox-chat.js?v=20261216-gemini-toggle-v1';
+import { addPhoneFriend, appendPhoneMessage, buildPhoneLineMessages, cleanPhoneReply, defaultPhoneState, mountSandboxPhone, normalizePhoneState, PHONE_IDOL_PROFILES, PHONE_LINE_FORMAT } from './sandbox-phone.js?v=20261226-hkne-keyart-v1';
+import { mountPhoneNotifier } from './sandbox-phone-notify.js?v=20261226-hkne-avatar-v1';
 import { createSandboxStBridge, isSillyTavernHost } from './sandbox-st-bridge.js?v=20261208-no-timeout-v1';
 import {
   acceptInvite, applyConditionToTraining, attachedIncidentFor, buildIncidentFallbackScene, buildIncidentScenePrompt, conditionBlocksLocation,
@@ -132,6 +133,9 @@ import { CITY_MAP_VIEW, renderSandboxMap } from './sandbox-map.js?v=20261028-fie
 import { produceActionSettlement, produceMeters, rankSpriteStyle, rollProduceSpCandidates } from './sandbox-produce-stats.js?v=20261202-sp-training-v1';
 import { SANDBOX_PICTURE_KEY, applyPictureTaaToggle, normalizeSandboxPicture } from './sandbox-picture.js?v=20261105-floor-ssr-v1';
 import { installSandboxResponsiveLayout } from './sandbox-layout.js?v=20261029-desktop-layout-v3';
+import { startPrivateCloudSync } from '../private-cloud-sync.js?v=20261226-private-cloud-v1';
+import { clearActiveCloudSave, cloudMetaFromBundle, cloudPayloadFromBundle, createProduceSavesClient, describeCloudSave, readActiveCloudSave, readPrivateCloudDeviceId, writeActiveCloudSave } from './sandbox-cloud-saves.js?v=20261226-private-cloud-v1';
+startPrivateCloudSync({ page: 'sandbox-home' });
 const PRODUCE_UI = './assets/sandbox-ui/';
 const PRODUCE_CARDS = Object.freeze([
   ['lesson', 'Vo', 'Vo公开课', 'Lesson_Vo.png'],
@@ -172,6 +176,7 @@ const stBridge = isSillyTavernHost()
 const DAILY_EVENT_ENABLED = false;
 let slotBusy = false;
 const field = (id) => document.getElementById(id);
+const sandboxIrodori = createSandboxIrodoriController({ getField: field });
 let tavernBook = [];
 let worldbookLoad = Promise.resolve(tavernBook);
 
@@ -367,7 +372,7 @@ const initialPicture = readSandboxPicture();
 setLivePictureOptions(initialPicture);
 const responsiveLayout = installSandboxResponsiveLayout(document.querySelector('.sandbox-home-app'));
 applySandboxDialogueFontSize(initialPicture);
-const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge });
+const app = new BeatPlayerApp(document, { loadSample: false, chatBridge: bridge, voicePrepareWindow: true });
 const syncBeatViewport = () => {
   responsiveLayout.refresh();
   applySandboxDialogueFontSize(readSandboxPicture());
@@ -422,15 +427,32 @@ app.idolPresent = () => idolVisible(state?.idolOrder, state?.currentLocationId);
 app.companyPresent = () => sandboxPeopleHere(state).some((person) => !person.isProducedIdol);
 app.rewriteAbsentScript = (script) => withoutIdolCast(script, state?.idolId);
 applyFishTtsSettings(resolveFishTtsSettings(), {
+  irodori: sandboxIrodori.speechFromStored(),
   onError: message => app.setChatStatus(String(message || '角色语音播放失败'), 'error'),
 });
 
 let state = readSandboxSave();
+const produceCloudClient = createProduceSavesClient();
+let activeCloudSave = readActiveCloudSave(localStorage);
+let cloudOnline = null;
+let cloudSyncTimer = 0;
+let cloudSyncPromise = null;
+let cloudSyncQueued = false;
+let cloudSyncSuppressed = false;
+let cloudConflictSaveId = '';
+let cloudSavesCache = [];
+let cloudDialogMode = 'load';
+let cloudDialogBusy = false;
+let cloudDialogSelected = new Set();
+let cloudStartMessage = '';
+const launchParameters = new URLSearchParams(location.search);
+let forceStartScreen = launchParameters.get('from') === 'home';
 
 /** 存档都走这里：好感停在下一话羁绊剧情的门槛上，看完才能继续涨（sandbox-bond.js）。 */
 function writeSandboxSave(next, storage) {
   const saved = writeSaveRaw(capBondTrust(next, Number(state?.stats?.trust) || 0), storage);
   if (stBridge && !storage) stBridge.saveHostState(saved);
+  if (!storage && !cloudSyncSuppressed) markProduceCloudDirty(saved);
   return saved;
 }
 
@@ -484,6 +506,8 @@ localBridge.restore(state.chatHistory);
 let panelKind = 'home';
 let mapView = null;
 function returnToStartScreen() {
+  forceStartScreen = true;
+  setLauncherUrl(true);
   app.setDialogueRevealEnabled?.(false);
   app.stop();
   app.chatState.pending = false;
@@ -5681,6 +5705,7 @@ function producedShortLabel() {
   if (name === '花海佑芽') return '佑芽';
   if (name === '筱泽广') return '广';
   if (name === '仓本千奈') return '千奈';
+  if (name === '冰渡香名江') return '香名江';
   return name;
 }
 
@@ -6245,6 +6270,11 @@ function fillSandboxSettings() {
   if (base) base.value = stored.baseUrl || '';
   if (model) model.value = stored.model || '';
   if (key) key.value = stored.apiKey || '';
+  const requestProtocol = field('sandboxRequestProtocol');
+  if (requestProtocol) {
+    const protocol = String(stored.requestProtocol || '').toLowerCase();
+    requestProtocol.checked = protocol === 'meowssiah' || protocol === 'kotone';
+  }
   const transport = field('sandboxApiTransport');
   const source = field('sandboxTavernSource');
   if (source && !source.options.length) {
@@ -6264,6 +6294,7 @@ function fillSandboxSettings() {
   if (proxy) proxy.value = voice.proxyUrl || '';
   if (voiceModel) voiceModel.value = voice.model || '';
   if (voiceKey) voiceKey.value = voice.apiKey || '';
+  sandboxIrodori.fill(state?.idolId || '');
   const picture = readSandboxPicture();
   const taa = field('sandboxTaaEnabled');
   const sharpen = field('sandboxPlateSharpen');
@@ -6330,7 +6361,9 @@ function saveSandboxSettings() {
   next.tavernSource = normalizeTavernSource(field('sandboxTavernSource')?.value);
   next.tavernProxy = normalizeTavernProxy(field('sandboxTavernProxy')?.value);
   next.tavernPassword = String(field('sandboxTavernPassword')?.value || '').trim();
+  next.requestProtocol = field('sandboxRequestProtocol')?.checked ? 'meowssiah' : 'standard';
   localStorage.setItem(SANDBOX_CHAT_SETTINGS_KEY, JSON.stringify(next));
+  const sandboxIrodoriSpeech = sandboxIrodori.save();
   const voice = applyFishTtsSettings({
     enabled: Boolean(field('sandboxTtsEnabled')?.checked),
     proxyUrl: field('sandboxTtsProxy')?.value || '',
@@ -6338,6 +6371,7 @@ function saveSandboxSettings() {
     apiKey: field('sandboxTtsKey')?.value || '',
   }, {
     persist: true,
+    irodori: sandboxIrodoriSpeech,
     onError: message => app.setChatStatus(String(message || '角色语音播放失败'), 'error'),
   });
   const status = field('sandboxPanelStatus');
@@ -6382,18 +6416,38 @@ const START_IDOL_LINES = Object.freeze({
   十王星南: '给我听好了，制作人。',
   秦谷美铃: '今天的天气，很适合发呆呢。',
   雨夜燕: '……有什么事吗？',
+  冰渡香名江: '制作人，今天也请多关照。',
 });
 let startMode = (() => {
+  if (forceStartScreen) return 'produce';
   try { return localStorage.getItem(START_MODE_KEY) === 'free' ? 'free' : 'produce'; } catch { return 'produce'; }
 })();
+
+function setLauncherUrl(enabled) {
+  try {
+    const url = new URL(location.href);
+    if (enabled) url.searchParams.set('from', 'home');
+    else url.searchParams.delete('from');
+    history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch { /* URL updates are optional. */ }
+}
+
+function leaveStartScreen() {
+  forceStartScreen = false;
+  setLauncherUrl(false);
+}
 
 function startIdolLook(name) {
   const profile = PHONE_IDOL_PROFILES[name] || {};
   const avatar = profile.avatar || '';
+  const artwork = profile.art || '';
+  const bundledAvatar = avatar.startsWith('./assets/ui/avatar/');
+  const fallbackArt = avatar ? (bundledAvatar ? avatar.replace('/avatar/', '/key/') : avatar) : '';
   return {
     avatar,
-    art: avatar ? avatar.replace('/avatar/', '/key/') : '',
-    sprite: avatar ? avatar.replace('/avatar/', '/sd/') : '',
+    art: artwork || fallbackArt,
+    containedArt: Boolean(!artwork && avatar && !bundledAvatar),
+    sprite: bundledAvatar ? avatar.replace('/avatar/', '/sd/') : '',
     color: profile.color || '#ff7a2f',
   };
 }
@@ -6436,7 +6490,7 @@ function renderStartScreen() {
   const screen = field('sandboxStart');
   if (!screen) return;
   const started = produceRunStarted(state);
-  screen.hidden = started;
+  screen.hidden = started && !forceStartScreen;
   const list = field('sandboxStartIdols');
   const idols = listProduceIdols();
   if (list && !list.childElementCount) {
@@ -6460,7 +6514,7 @@ function renderStartScreen() {
     button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     button.setAttribute('aria-selected', selected ? 'true' : 'false');
   });
-  if (started) return;
+  if (started && !forceStartScreen) return;
 
   const look = startIdolLook(startIdolId);
   const free = readFreeSandboxSummary();
@@ -6478,11 +6532,13 @@ function renderStartScreen() {
   screen.classList.toggle('is-artless', startMode === 'produce' && !look.art);
   if (art && !look.art) {
     art.removeAttribute('src');
+    art.classList.remove('is-contained');
     art.dataset.idol = startIdolId;
   }
   if (art && look.art && art.dataset.idol !== startIdolId) {
     const swap = () => {
       art.src = look.art;
+      art.classList.toggle('is-contained', Boolean(look.containedArt));
       art.dataset.idol = startIdolId;
       art.classList.remove('is-swapping');
     };
@@ -6527,6 +6583,7 @@ function renderStartScreen() {
   }
   const freeLink = field('sandboxStartFreeLink');
   if (freeLink) freeLink.innerHTML = free ? `继续自由沙盒<small>· 第 ${free.day} 日</small>` : '进入自由沙盒';
+  renderCloudStartStatus();
 }
 
 function setStartMode(mode) {
@@ -6536,7 +6593,8 @@ function setStartMode(mode) {
 }
 
 async function beginProduce() {
-  if (app.chatState.pending || produceRunStarted(state)) return;
+  if (app.chatState.pending) return;
+  if (!(await ensureCurrentRunUploadedForReplace())) return;
   const idols = listProduceIdols();
   const idolId = idols.includes(startIdolId) ? startIdolId : (idols[0] || '藤田琴音');
   const next = createSandboxState({ idolId });
@@ -6545,8 +6603,13 @@ async function beginProduce() {
   next.slotDay = { ...emptySlotDay(1, 2), companion: 'together' };
   next.time = { ...next.time, clockMinutes: slotClockMinutes(next.slotDay) };
   next.phone = defaultPhoneState(idolId);
+  activeCloudSave = writeActiveCloudSave({
+    saveId: '', revision: 0, title: '', idolId, day: 1,
+    dirty: true, createPending: true, lastSyncedAt: '',
+  }, localStorage);
   clearSandboxSave();
   state = writeSandboxSave(next);
+  leaveStartScreen();
   localBridge.restore([]);
   sandboxPhone?.close?.();
   phoneNotifier?.clear?.();
@@ -6559,6 +6622,7 @@ async function beginProduce() {
   renderStartScreen();
   render();
   syncInlineChat();
+  void flushProduceCloudSave();
   await playProduceOpening();
   void ensureDailyEvent();
   void ensureDailyBundle();
@@ -7089,6 +7153,32 @@ field('sandboxStart')?.addEventListener('click', (event) => {
   const card = event.target.closest('[data-start-mode]');
   if (card) setStartMode(card.dataset.startMode);
 });
+field('sandboxStartLoadBtn')?.addEventListener('click', () => { void openCloudSavesDialog('load'); });
+field('sandboxStartDeleteBtn')?.addEventListener('click', () => { void openCloudSavesDialog('delete'); });
+field('sandboxCloudStatus')?.addEventListener('click', () => {
+  if (cloudConflictSaveId) openCloudConflictDialog();
+});
+field('sandboxCloudDialogClose')?.addEventListener('click', closeCloudSavesDialog);
+field('sandboxCloudCancel')?.addEventListener('click', closeCloudSavesDialog);
+field('sandboxCloudConfirm')?.addEventListener('click', () => {
+  if (cloudDialogMode === 'delete') void deleteSelectedCloudSaves();
+  else void loadSelectedCloudSave();
+});
+field('sandboxCloudSavesDialog')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeCloudSavesDialog();
+});
+field('sandboxCloudSavesDialog')?.addEventListener('close', () => {
+  cloudDialogBusy = false;
+  updateCloudDialogConfirm();
+  renderCloudStartStatus();
+});
+field('sandboxCloudConflictClose')?.addEventListener('click', closeCloudConflictDialog);
+field('sandboxCloudConflictCancelBtn')?.addEventListener('click', closeCloudConflictDialog);
+field('sandboxCloudConflictLoadBtn')?.addEventListener('click', () => { void resolveCloudConflictByLoading(); });
+field('sandboxCloudConflictSaveNewBtn')?.addEventListener('click', () => { void resolveCloudConflictBySavingNew(); });
+field('sandboxCloudConflictDialog')?.addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeCloudConflictDialog();
+});
 field('sandboxAreaBtn')?.addEventListener('click', openCurrentArea);
 field('sandboxOrderBtn')?.addEventListener('click', () => showOrderMenu('root'));
 field('sandboxOrderChoices')?.addEventListener('click', (event) => {
@@ -7127,7 +7217,7 @@ field('sandboxOrderDialog')?.addEventListener('click', (event) => {
 field('sandboxSaveSettingsBtn')?.addEventListener('click', saveSandboxSettings);
 field('sandboxSettingsHomeBtn')?.addEventListener('click', returnToStartScreen);
 field('sandboxApiTransport')?.addEventListener('change', syncApiTransportFields);
-['sandboxApiTransport', 'sandboxTavernSource', 'sandboxTavernProxy', 'sandboxTavernPassword', 'sandboxApiBase', 'sandboxApiModel', 'sandboxApiKey', 'sandboxTtsEnabled', 'sandboxTtsProxy', 'sandboxTtsModel', 'sandboxTtsKey'].forEach((id) => {
+['sandboxApiTransport', 'sandboxTavernSource', 'sandboxTavernProxy', 'sandboxTavernPassword', 'sandboxApiBase', 'sandboxApiModel', 'sandboxApiKey', 'sandboxRequestProtocol', 'sandboxTtsEnabled', 'sandboxTtsProxy', 'sandboxTtsModel', 'sandboxTtsKey'].forEach((id) => {
   field(id)?.addEventListener('change', saveSandboxSettings);
 });
 ['sandboxTaaEnabled', 'sandboxPlateSharpen'].forEach((id) => {
@@ -7283,6 +7373,428 @@ function buildCurrentSaveBundle() {
   });
 }
 
+function cloudDeviceId() {
+  const fromSync = readPrivateCloudDeviceId(localStorage);
+  if (fromSync) return fromSync;
+  let value = '';
+  try { value = localStorage.getItem('hatsuPrivateCloudDeviceIdV1') || ''; } catch {}
+  if (!value) {
+    value = crypto.randomUUID?.() || `device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    try { localStorage.setItem('hatsuPrivateCloudDeviceIdV1', value); } catch {}
+  }
+  return value;
+}
+
+function setCloudStartStatus(message = '', isError = false) {
+  cloudStartMessage = String(message || '');
+  const status = field('sandboxCloudStatus');
+  if (status) {
+    status.textContent = cloudStartMessage;
+    status.dataset.tone = isError ? 'error' : '';
+  }
+}
+
+function renderCloudStartStatus() {
+  const status = field('sandboxCloudStatus');
+  const loadBtn = field('sandboxStartLoadBtn');
+  const deleteBtn = field('sandboxStartDeleteBtn');
+  const disabled = cloudOnline === false || cloudDialogBusy;
+  if (loadBtn) loadBtn.disabled = disabled;
+  if (deleteBtn) deleteBtn.disabled = disabled;
+  if (!status) return;
+  if (cloudStartMessage) {
+    status.textContent = cloudStartMessage;
+    return;
+  }
+  status.dataset.tone = '';
+  if (cloudOnline === false) {
+    status.textContent = '私有云未连接：仍可继续本机育成，连接 Tailscale 后再载入或删除云端存档。';
+  } else if (activeCloudSave?.saveId) {
+    const title = activeCloudSave.title || `${activeCloudSave.idolId || '当前育成'} · 第${activeCloudSave.day || 1}日`;
+    status.textContent = `当前云存档：${title} · ${activeCloudSave.dirty ? '待同步' : '已同步'}`;
+  } else if (activeCloudSave?.createPending && produceRunStarted(state)) {
+    status.textContent = '当前育成将在私有云连接可用时自动创建云端存档。';
+  } else if (cloudOnline === true) {
+    status.textContent = '私有云已连接，可载入或删除云端保存的历史育成。';
+  } else {
+    status.textContent = '正在检查私有云连接…';
+  }
+}
+
+function markProduceCloudDirty(saved = state) {
+  if (!produceRunStarted(saved)) return;
+  const current = activeCloudSave || {
+    saveId: '', revision: 0, title: '', idolId: saved.idolId, day: saved.day,
+    dirty: true, createPending: true, lastSyncedAt: '',
+  };
+  activeCloudSave = writeActiveCloudSave({
+    ...current,
+    idolId: saved.idolId || current.idolId,
+    day: saved.day || current.day,
+    dirty: true,
+    createPending: !current.saveId || current.createPending,
+  }, localStorage);
+  renderCloudStartStatus();
+  scheduleCloudSync();
+}
+
+function scheduleCloudSync(delay = 1600) {
+  if (!activeCloudSave || (!activeCloudSave.saveId && !activeCloudSave.createPending)) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => { void flushProduceCloudSave(); }, Math.max(80, delay));
+}
+
+async function flushProduceCloudSave({ force = false, quiet = false } = {}) {
+  if (cloudSyncPromise) {
+    cloudSyncQueued = true;
+    return cloudSyncPromise;
+  }
+  if (!activeCloudSave) return true;
+  if (!force && !activeCloudSave.dirty && !activeCloudSave.createPending && activeCloudSave.saveId) return true;
+  if (cloudConflictSaveId && activeCloudSave.saveId === cloudConflictSaveId && !force) return false;
+  cloudSyncPromise = (async () => {
+    try {
+      const bundle = buildCurrentSaveBundle();
+      const payload = cloudPayloadFromBundle(bundle);
+      const meta = cloudMetaFromBundle(bundle);
+      const deviceId = cloudDeviceId();
+      let record;
+      if (!activeCloudSave.saveId || activeCloudSave.createPending) {
+        record = await produceCloudClient.create({ payload, meta, deviceId });
+      } else {
+        record = await produceCloudClient.update(activeCloudSave.saveId, {
+          payload, meta, deviceId, expectedRevision: activeCloudSave.revision,
+        });
+      }
+      activeCloudSave = writeActiveCloudSave({
+        saveId: record.saveId,
+        revision: record.revision,
+        title: record.title,
+        idolId: record.idolId,
+        day: record.day,
+        dirty: false,
+        createPending: false,
+        lastSyncedAt: new Date().toISOString(),
+      }, localStorage);
+      cloudOnline = true;
+      cloudConflictSaveId = '';
+      cloudStartMessage = '';
+      if (!quiet) setSaveTransferStatus(`已同步云端育成存档：${record.title}`);
+      renderCloudStartStatus();
+      return true;
+    } catch (error) {
+      if (error?.status === 409) {
+        cloudConflictSaveId = activeCloudSave?.saveId || '';
+        setCloudStartStatus('云端存档已在其他设备更新，请选择载入云端版本或把本机进度另存为新育成。', true);
+        openCloudConflictDialog();
+      } else if (error?.status === 404 || error?.status === 410) {
+        activeCloudSave = writeActiveCloudSave(null, localStorage);
+        clearActiveCloudSave(localStorage);
+        cloudConflictSaveId = '';
+        setCloudStartStatus('这条云端存档已被删除；本机当前进度仍保留，但已停止自动上传。', true);
+      } else {
+        cloudOnline = false;
+        if (activeCloudSave) activeCloudSave = writeActiveCloudSave({ ...activeCloudSave, dirty: true }, localStorage);
+        if (!quiet) setCloudStartStatus(`同步失败：${error?.message || '私有云不可用'}。将自动重试。`, true);
+        setTimeout(() => { if (document.visibilityState !== 'hidden') void flushProduceCloudSave({ quiet: true }); }, 15000);
+      }
+      renderCloudStartStatus();
+      return false;
+    }
+  })();
+  try {
+    return await cloudSyncPromise;
+  } finally {
+    cloudSyncPromise = null;
+    if (cloudSyncQueued) {
+      cloudSyncQueued = false;
+      scheduleCloudSync(80);
+    }
+  }
+}
+
+async function ensureCurrentRunUploadedForReplace() {
+  if (!produceRunStarted(state)) return true;
+  if (!activeCloudSave || (!activeCloudSave.saveId && !activeCloudSave.createPending)) {
+    activeCloudSave = writeActiveCloudSave({
+      saveId: '', revision: 0, title: '', idolId: state.idolId, day: state.day,
+      dirty: true, createPending: true, lastSyncedAt: '',
+    }, localStorage);
+  }
+  if (activeCloudSave.saveId && !activeCloudSave.dirty && !activeCloudSave.createPending) return true;
+  const ok = await flushProduceCloudSave({ force: true });
+  if (!ok && !cloudConflictSaveId) {
+    setCloudStartStatus('当前育成尚未上传到私有云，已取消切换。请检查 Tailscale 连接，或先在设置中导出完整存档。', true);
+  }
+  return ok;
+}
+
+async function checkProduceCloud({ quiet = false } = {}) {
+  try {
+    const response = await fetch('/api/sync/health', { cache: 'no-store', credentials: 'same-origin' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    cloudOnline = true;
+    if (!quiet) cloudStartMessage = '';
+    renderCloudStartStatus();
+    return true;
+  } catch {
+    cloudOnline = false;
+    renderCloudStartStatus();
+    return false;
+  }
+}
+
+function setCloudDialogStatus(message = '', isError = false) {
+  const status = field('sandboxCloudDialogStatus');
+  if (!status) return;
+  status.textContent = String(message || '');
+  status.dataset.tone = isError ? 'error' : '';
+}
+
+function updateCloudDialogConfirm() {
+  const button = field('sandboxCloudConfirm');
+  if (!button) return;
+  const count = cloudDialogSelected.size;
+  button.disabled = cloudDialogBusy || count === 0;
+  button.textContent = cloudDialogMode === 'delete'
+    ? (count ? `删除所选（${count}）` : '删除所选')
+    : '载入所选';
+}
+
+function renderCloudSavesDialog() {
+  const title = field('sandboxCloudDialogTitle');
+  const hint = field('sandboxCloudDialogHint');
+  const list = field('sandboxCloudSavesList');
+  if (title) title.textContent = cloudDialogMode === 'delete' ? '删除云端育成存档' : '载入云端育成存档';
+  if (hint) hint.textContent = cloudDialogMode === 'delete'
+    ? '可以选择一条或多条历史育成。删除后无法恢复；正在游玩的育成会额外确认。'
+    : '选择一条云端保存的历史育成。载入前会先处理当前育成中尚未同步的进度。';
+  if (!list) return;
+  if (!cloudSavesCache.length) {
+    list.innerHTML = '<div class="sandbox-cloud-empty">云端还没有育成存档。<br>点击“开始育成”后会自动创建第一条记录。</div>';
+    updateCloudDialogConfirm();
+    return;
+  }
+  const rows = cloudSavesCache.map((save) => {
+    const desc = describeCloudSave(save);
+    const active = activeCloudSave?.saveId === save.saveId;
+    const checked = cloudDialogSelected.has(save.saveId) ? ' checked' : '';
+    const inputType = cloudDialogMode === 'delete' ? 'checkbox' : 'radio';
+    return `<label class="sandbox-cloud-row">
+      <input type="${inputType}" name="sandboxCloudSaveSelect" value="${escapeHtml(save.saveId)}"${checked}>
+      <span class="sandbox-cloud-row-main">
+        <span class="sandbox-cloud-row-title"><strong>${escapeHtml(desc.title)}</strong>${active ? '<span class="sandbox-cloud-row-badge">当前育成</span>' : ''}</span>
+        <span class="sandbox-cloud-row-meta">${escapeHtml(desc.subtitle)}</span>
+        <span class="sandbox-cloud-row-time">更新：${escapeHtml(desc.updatedText || '未知时间')}</span>
+      </span>
+    </label>`;
+  }).join('');
+  list.innerHTML = rows;
+  list.querySelectorAll('input').forEach((input) => {
+    input.addEventListener('change', () => {
+      if (cloudDialogMode === 'delete') {
+        if (input.checked) cloudDialogSelected.add(input.value);
+        else cloudDialogSelected.delete(input.value);
+      } else {
+        cloudDialogSelected.clear();
+        if (input.checked) cloudDialogSelected.add(input.value);
+      }
+      updateCloudDialogConfirm();
+    });
+  });
+  updateCloudDialogConfirm();
+}
+
+async function openCloudSavesDialog(mode = 'load') {
+  const dialog = field('sandboxCloudSavesDialog');
+  if (!dialog) return;
+  cloudDialogMode = mode === 'delete' ? 'delete' : 'load';
+  cloudDialogSelected.clear();
+  cloudSavesCache = [];
+  setCloudDialogStatus('正在连接私有云并读取存档列表…');
+  renderCloudSavesDialog();
+  if (!dialog.open) dialog.showModal();
+  cloudDialogBusy = true;
+  updateCloudDialogConfirm();
+  try {
+    if (!(await checkProduceCloud({ quiet: true }))) throw new Error('无法连接私有云，请确认 PC 在线并已连接 Tailscale。');
+    cloudSavesCache = await produceCloudClient.list();
+    setCloudDialogStatus(cloudSavesCache.length ? '请选择存档。' : '云端暂时没有育成存档。');
+  } catch (error) {
+    setCloudDialogStatus(error?.message || '读取云端存档列表失败。', true);
+  } finally {
+    cloudDialogBusy = false;
+    renderCloudSavesDialog();
+    renderCloudStartStatus();
+  }
+}
+
+function closeCloudSavesDialog() {
+  field('sandboxCloudSavesDialog')?.close?.();
+  cloudDialogBusy = false;
+  updateCloudDialogConfirm();
+  renderCloudStartStatus();
+}
+
+async function loadSelectedCloudSave() {
+  if (cloudDialogBusy) return;
+  const saveId = [...cloudDialogSelected][0];
+  if (!saveId) return;
+  cloudDialogBusy = true;
+  updateCloudDialogConfirm();
+  setCloudDialogStatus('正在读取所选育成存档…');
+  try {
+    if (activeCloudSave?.saveId === saveId && !activeCloudSave.dirty) {
+      closeCloudSavesDialog();
+      leaveStartScreen();
+      renderStartScreen();
+      return;
+    }
+    if (activeCloudSave?.saveId === saveId && activeCloudSave.dirty) {
+      const confirmed = globalThis.confirm('所选存档就是当前育成，但本机还有尚未同步的修改。继续载入会放弃这些修改，是否继续？');
+      if (!confirmed) {
+        setCloudDialogStatus('已取消载入。');
+        return;
+      }
+    } else if (!(await ensureCurrentRunUploadedForReplace())) {
+      closeCloudSavesDialog();
+      return;
+    }
+    const record = await produceCloudClient.get(saveId);
+    const imported = importSavePayload(record.payload, { cloudRecord: record, createCloud: false });
+    if (!imported?.ok) throw new Error(imported?.error || '云存档内容校验失败。');
+    closeCloudSavesDialog();
+  } catch (error) {
+    setCloudDialogStatus(error?.message || '载入云端存档失败。', true);
+  } finally {
+    cloudDialogBusy = false;
+    updateCloudDialogConfirm();
+    renderCloudStartStatus();
+  }
+}
+
+function clearLocalProduceAfterCloudDelete() {
+  clearSandboxSave();
+  activeCloudSave = null;
+  clearActiveCloudSave(localStorage);
+  cloudConflictSaveId = '';
+  localBridge.restore([]);
+  resetTransientRuntimeState();
+  state = createSandboxState({ idolId: startIdolId || '藤田琴音' });
+  writeSandboxSave(state);
+  sandboxPhone?.close?.();
+  sandboxPhone?.refresh?.();
+  forceStartScreen = true;
+  setLauncherUrl(true);
+  showPanel('home');
+  render();
+  renderStartScreen();
+}
+
+async function deleteSelectedCloudSaves() {
+  if (cloudDialogBusy || !cloudDialogSelected.size) return;
+  const ids = [...cloudDialogSelected];
+  const includesActive = Boolean(activeCloudSave?.saveId && ids.includes(activeCloudSave.saveId));
+  const prompt = includesActive
+    ? '所选存档包含“当前育成”。删除它会同时清除本地当前进度并返回初始选择页，且无法恢复。确定继续吗？'
+    : `确定删除选中的 ${ids.length} 条云端育成存档吗？删除后无法恢复。`;
+  if (!globalThis.confirm(prompt)) return;
+  cloudDialogBusy = true;
+  updateCloudDialogConfirm();
+  setCloudDialogStatus('正在删除所选云端存档…');
+  const errors = [];
+  for (const id of ids) {
+    const record = cloudSavesCache.find(item => item.saveId === id);
+    if (!record) continue;
+    try {
+      await produceCloudClient.remove(id, { expectedRevision: record.revision, deviceId: cloudDeviceId() });
+      cloudSavesCache = cloudSavesCache.filter(item => item.saveId !== id);
+      cloudDialogSelected.delete(id);
+    } catch (error) {
+      errors.push(`${describeCloudSave(record).title}：${error?.message || '删除失败'}`);
+    }
+  }
+  if (includesActive && !cloudSavesCache.some(item => item.saveId === activeCloudSave?.saveId)) {
+    clearLocalProduceAfterCloudDelete();
+  }
+  cloudDialogBusy = false;
+  if (errors.length) {
+    setCloudDialogStatus(errors.slice(0, 2).join('；'), true);
+    renderCloudSavesDialog();
+    renderCloudStartStatus();
+  } else {
+    closeCloudSavesDialog();
+    setCloudStartStatus(`已删除 ${ids.length} 条云端育成存档。`);
+  }
+}
+
+function openCloudConflictDialog() {
+  const dialog = field('sandboxCloudConflictDialog');
+  if (!dialog) return;
+  const status = field('sandboxCloudConflictStatus');
+  if (status) status.textContent = '云端不会自动覆盖，选择一项后继续。';
+  if (!dialog.open) dialog.showModal();
+}
+
+function closeCloudConflictDialog() {
+  field('sandboxCloudConflictDialog')?.close?.();
+}
+
+async function resolveCloudConflictByLoading() {
+  const saveId = activeCloudSave?.saveId || cloudConflictSaveId;
+  const status = field('sandboxCloudConflictStatus');
+  if (!saveId) return;
+  if (status) status.textContent = '正在载入云端版本…';
+  try {
+    const record = await produceCloudClient.get(saveId);
+    const imported = importSavePayload(record.payload, { cloudRecord: record, createCloud: false });
+    if (!imported?.ok) throw new Error(imported?.error || '云端存档校验失败。');
+    closeCloudConflictDialog();
+  } catch (error) {
+    if (status) status.textContent = error?.message || '载入云端版本失败。';
+  }
+}
+
+async function resolveCloudConflictBySavingNew() {
+  const status = field('sandboxCloudConflictStatus');
+  const current = activeCloudSave || {};
+  activeCloudSave = writeActiveCloudSave({
+    ...current,
+    saveId: '', revision: 0, title: '', idolId: state.idolId, day: state.day,
+    dirty: true, createPending: true, lastSyncedAt: '',
+  }, localStorage);
+  cloudConflictSaveId = '';
+  if (status) status.textContent = '正在把本机进度另存为新的云端育成…';
+  const ok = await flushProduceCloudSave({ force: true });
+  if (ok) closeCloudConflictDialog();
+  else if (status) status.textContent = '另存失败，请检查私有云连接后重试。';
+}
+
+async function pullLatestActiveCloudSave({ keepStartScreen = forceStartScreen, silent = true } = {}) {
+  if (!activeCloudSave?.saveId || activeCloudSave.dirty || activeCloudSave.createPending) return false;
+  try {
+    const record = await produceCloudClient.get(activeCloudSave.saveId);
+    if (!record || Number(record.revision) <= Number(activeCloudSave.revision || 0)) return true;
+    if (app.chatState.pending) return false;
+    const imported = importSavePayload(record.payload, {
+      cloudRecord: record,
+      createCloud: false,
+      keepStartScreen,
+    });
+    if (!imported?.ok) throw new Error(imported?.error || '云端存档校验失败。');
+    cloudOnline = true;
+    if (!silent) setSaveTransferStatus(`已拉取云端最新版本：${record.title}`);
+    return true;
+  } catch (error) {
+    if (error?.status === 404 || error?.status === 410) {
+      activeCloudSave = writeActiveCloudSave(null, localStorage);
+      clearActiveCloudSave(localStorage);
+      setCloudStartStatus('这台设备正在使用的云端存档已被删除，本地进度保留但已停止自动上传。', true);
+    }
+    return false;
+  }
+}
+
 function exportCurrentSave() {
   const bundle = buildCurrentSaveBundle();
   const filename = formatSaveFilename(state, 'json');
@@ -7348,7 +7860,7 @@ function resetTransientRuntimeState() {
   if (planPreview) planPreview.textContent = '';
 }
 
-function importSavePayload(input) {
+function importSavePayload(input, { cloudRecord = null, createCloud = true, keepStartScreen = false } = {}) {
   const imported = applySandboxSaveImport(input, localStorage);
   if (!imported.ok) {
     setSaveTransferStatus(`存档读取失败：${imported.error}`, true);
@@ -7356,6 +7868,29 @@ function importSavePayload(input) {
   }
   resetTransientRuntimeState();
   state = writeSaveRaw(imported.state);
+  cloudConflictSaveId = '';
+  cloudStartMessage = '';
+  if (cloudRecord?.saveId) {
+    activeCloudSave = writeActiveCloudSave({
+      saveId: cloudRecord.saveId,
+      revision: cloudRecord.revision,
+      title: cloudRecord.title,
+      idolId: cloudRecord.idolId || state.idolId,
+      day: cloudRecord.day || state.day,
+      dirty: false,
+      createPending: false,
+      lastSyncedAt: new Date().toISOString(),
+    }, localStorage);
+  } else if (createCloud) {
+    activeCloudSave = writeActiveCloudSave({
+      saveId: '', revision: 0, title: '', idolId: state.idolId, day: state.day,
+      dirty: true, createPending: true, lastSyncedAt: '',
+    }, localStorage);
+  } else {
+    activeCloudSave = null;
+    clearActiveCloudSave(localStorage);
+  }
+  if (!keepStartScreen) leaveStartScreen();
   startIdolId = state.idolId;
   localBridge.restore(state.chatHistory);
   sandboxPhone?.close?.();
@@ -7386,6 +7921,7 @@ function importSavePayload(input) {
   setSaveTransferStatus(
     `已完整读取存档：${state.idolId} · 第 ${state.day} 日 · 含 ${counts.chatTurns} 条对话、${counts.dayMemories} 日记忆、${counts.phoneMessages} 条手机消息。`,
   );
+  if (!cloudRecord?.saveId && createCloud) void flushProduceCloudSave();
   return imported;
 }
 
@@ -7414,6 +7950,10 @@ field('sandboxImportSaveInput')?.addEventListener('change', async (event) => {
 });
 
 field('sandboxResetBtn')?.addEventListener('click', () => {
+  activeCloudSave = null;
+  clearActiveCloudSave(localStorage);
+  cloudConflictSaveId = '';
+  cloudStartMessage = '';
   clearSandboxSave();
   localBridge.restore([]);
   resetTransientRuntimeState();
@@ -7522,17 +8062,32 @@ if (opening.order.mode !== savedOrder.mode || opening.order.locationId !== saved
 }
 app.elements.script.value = opening.script;
 app.compile();
-const initialPreload = app.preloadPromise;
-initialPreload?.then((ready) => {
-  if (ready && app.preloadPromise === initialPreload) return app.goTo(0, { autoplay: false });
-  return undefined;
-}).catch(() => {});
 render();
 renderStartScreen();
 showPanel(panelKind);
+const initialPreload = app.preloadPromise;
+if (!forceStartScreen) {
+  initialPreload?.catch(() => {}).finally(() => {
+    if (app.state.current < 0 && !app.state.playing) {
+      return app.goTo(0, { autoplay: false });
+    }
+    return undefined;
+  });
+}
 if (stBridge) stBridge.requestHostState();
 loadSandboxWorldbook();
+void checkProduceCloud({ quiet: true });
+if (activeCloudSave?.saveId && !activeCloudSave.dirty && !activeCloudSave.createPending) {
+  void pullLatestActiveCloudSave({ keepStartScreen: forceStartScreen });
+}
 if (produceRunStarted(state)) {
+  if (!activeCloudSave) {
+    markProduceCloudDirty(state);
+    void flushProduceCloudSave({ quiet: true });
+  }
+  else if (activeCloudSave.dirty || activeCloudSave.createPending) scheduleCloudSync(1200);
+}
+if (!forceStartScreen && produceRunStarted(state)) {
   void ensureDailyEvent();
   void ensureDailyBundle();
   if (slotRunActive() && slotDayNow().phase === 'choose') {
@@ -7542,6 +8097,19 @@ if (produceRunStarted(state)) {
   }
   if (state.outing && state.outing.stage !== 'done' && sameSceneGroup(state.currentLocationId, state.outing.locationId)) void continueOuting();
 }
+window.addEventListener('online', () => {
+  void checkProduceCloud({ quiet: true }).then((ok) => { if (ok && activeCloudSave?.dirty) void flushProduceCloudSave(); });
+});
+window.addEventListener('offline', () => {
+  cloudOnline = false;
+  renderCloudStartStatus();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && activeCloudSave?.dirty) void flushProduceCloudSave({ quiet: true });
+  else if (document.visibilityState === 'visible' && activeCloudSave?.saveId && !activeCloudSave.dirty) {
+    void pullLatestActiveCloudSave({ keepStartScreen: forceStartScreen });
+  }
+});
 
 window.hatsuSandboxHome = {
   app,
@@ -7555,6 +8123,8 @@ window.hatsuSandboxHome = {
     return state;
   },
   resetSave() {
+    activeCloudSave = null;
+    clearActiveCloudSave(localStorage);
     clearSandboxSave();
     localBridge.restore([]);
     resetTransientRuntimeState();

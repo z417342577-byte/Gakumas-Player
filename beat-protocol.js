@@ -213,6 +213,8 @@ function stripLocalizedMarkup(value) {
     return String(value || '')
         .replace(/<tts\b[^>]*>[\s\S]*?<\/tts>/gi, '')
         .replace(/<tts\b[^>]*>[\s\S]*$/gi, '')
+        .replace(/<original\b[^>]*>[\s\S]*?<\/original>/gi, '')
+        .replace(/<source\b[^>]*>[\s\S]*?<\/source>/gi, '')
         .replace(/<display\b[^>]*>([\s\S]*?)<\/display>/gi, '$1')
         .replace(/<\/?display\b[^>]*>/gi, '')
         .replace(/<\/?tts\b[^>]*>/gi, '');
@@ -228,6 +230,10 @@ function parseLocalizedBeatText(rawText) {
         || source.match(/<display\b[^>]*>([\s\S]*?)<\/display>/i);
     const ttsMatch = source.match(/<tts\b[^>]*\blang=["']ja["'][^>]*>([\s\S]*?)<\/tts>/i)
         || source.match(/<tts\b[^>]*>([\s\S]*?)<\/tts>/i);
+    const originalMatch = source.match(/<original\b[^>]*\blang=["']ja["'][^>]*>([\s\S]*?)<\/original>/i)
+        || source.match(/<original\b[^>]*>([\s\S]*?)<\/original>/i)
+        || source.match(/<source\b[^>]*\blang=["']ja["'][^>]*>([\s\S]*?)<\/source>/i)
+        || source.match(/<source\b[^>]*>([\s\S]*?)<\/source>/i);
     const display = normalizeText(stripLocalizedMarkup(displayMatch ? displayMatch[1] : source));
     const ttsText = ttsMatch
         ? String(ttsMatch[1] || '')
@@ -239,7 +245,17 @@ function parseLocalizedBeatText(rawText) {
             .replace(/\s{2,}/g, ' ')
             .trim()
         : '';
-    return { text: display, ttsText };
+    const originalText = originalMatch
+        ? String(originalMatch[1] || '')
+            .replace(/<[^>]*>/g, '')
+            .replace(/\[([^\]]*)\]/g, (match, value) => {
+                const tag = String(value || '').trim().toLowerCase();
+                return ['soft', 'pause', 'long pause', 'emphasis', 'excited', 'sighing'].includes(tag) ? '[' + tag + ']' : '';
+            })
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        : '';
+    return { text: display, ttsText, originalText };
 }
 
 function isFishVoicedSpeaker(speaker) {
@@ -537,6 +553,7 @@ export function parseBeatScript(source, options = {}) {
         }
 
         const beat = { id: beatId, speaker, cue, look, shot, text, wait, backgroundExplicit: hasBackground };
+        if (localized.originalText) beat.originalText = localized.originalText;
         if (transition) beat.transition = transition;
         const bgm = decodeAttribute(attributes.bgm);
         const bgmName = normalizeBeatBgm(bgm, { explicit: true });
@@ -552,6 +569,9 @@ export function parseBeatScript(source, options = {}) {
             beat.ttsText = localized.ttsText;
             const caption = normalizeIrodoriCaption(decodeAttribute(attributes['irodori-caption']));
             if (caption) beat.irodoriCaption = caption;
+        } else if (localized.ttsText && !beat.originalText) {
+            // Preserve an unvoiced original line for the bilingual dialogue box.
+            beat.originalText = localized.ttsText;
         }
         if (face) beat.face = face;
         if (portrait) beat.portrait = portrait;
@@ -941,6 +961,7 @@ export function buildStageSlides(beats, nameMap = {}, { preenterSceneCast = fals
         beatIndexes.push(slides.length);
         const dialogueSlide = { type: 'dialogue', speaker: speakerName, text: beat.text || '' };
         if (beat.ttsText) dialogueSlide.ttsText = beat.ttsText;
+        if (beat.originalText) dialogueSlide.originalText = beat.originalText;
         if (idolId) {
             if (beat.cue === BEAT_KEEP_CUE) dialogueSlide.heldBeatCue = lastCueByActor.get(idolId) || '';
             else lastCueByActor.set(idolId, `${speakerName}(${resolveBeatCue(beat.cue, beat.face)})`);

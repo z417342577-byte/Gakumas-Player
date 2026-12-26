@@ -218,7 +218,9 @@
     try {
       const pageUrl = new URL(global.location?.href || "", global.location?.origin || undefined);
       const hostname = String(pageUrl.hostname || "").toLowerCase();
-      if (pageUrl.protocol === "http:" && ["127.0.0.1", "localhost"].includes(hostname)) {
+      const loopback = ["127.0.0.1", "localhost"].includes(hostname);
+      const privateCloudOrigin = pageUrl.protocol === "https:" && (loopback || /\.ts\.net$/i.test(hostname));
+      if ((pageUrl.protocol === "http:" && loopback) || privateCloudOrigin) {
         return new URL("/api/fish-tts", pageUrl.origin).href;
       }
       if (/\.workers\.dev$/i.test(hostname) || /hatsuboshi\.vercel\.app$/i.test(hostname)) {
@@ -559,8 +561,13 @@
   }
 
   function pumpPrepare() {
-    const limit = 2;
-    while (state.prepareActive < limit && state.prepareQueue.length) {
+    while (state.prepareQueue.length) {
+      // Irodori is a single local GPU worker behind a bridge lock. Sending a
+      // second local request only parks it in the bridge queue and makes
+      // cancellation more expensive, so keep local Irodori serialized while
+      // retaining parallel preparation for remote Fish requests.
+      const limit = state.prepareQueue[0]?.localRequest ? 1 : 2;
+      if (state.prepareActive >= limit) break;
       const entry = state.prepareQueue.shift();
       if (!entry || entry.session !== String(state.session)) {
         entry?.resolve?.(null);
@@ -603,7 +610,13 @@
   function speechLine(options, irodori) {
     const speaker = String(options.speaker || "");
     const text = sanitizeFishTags(options.text || options.ttsText || "");
-    const localRequest = text ? irodori?.createRequest({ speaker, text, irodoriCaption: options.irodoriCaption }) : null;
+    const localRequest = text ? irodori?.createRequest({
+      speaker,
+      text,
+      irodoriCaption: options.irodoriCaption,
+      requestId: options.id,
+      session: options.session,
+    }) : null;
     return { speaker, text, referenceId: referenceIdForSpeaker(speaker), localRequest };
   }
 

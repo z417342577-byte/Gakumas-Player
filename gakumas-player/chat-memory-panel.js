@@ -1,4 +1,4 @@
-import { createChatMemoryStore, readProducerProfile, writeProducerProfile } from '../sandbox/chat-memory.js?v=20261107-chat-memory-v1';
+import { createChatMemoryStore, readProducerProfile, writeProducerProfile } from '../sandbox/chat-memory.js?v=20261226-private-cloud-v1';
 
 export function createChatMemoryPanel({ root = document, selectedIdol, isBusy = () => false, onClear, onError } = {}) {
     const field = id => root.getElementById(id);

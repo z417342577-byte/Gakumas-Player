@@ -16,6 +16,11 @@ const IDOLS = [
   { id: 'jsna', name: '十王星南', color: '#f4b66a', line: '给我听好了，制作人。' },
   { id: 'hmsz', name: '秦谷美铃', color: '#a0b6dc', line: '今天的天气，很适合发呆呢。' },
   { id: 'atbm', name: '雨夜燕', color: '#a396f3', line: '……有什么事吗？' },
+  {
+    id: 'hkne', name: '冰渡香名江', label: '冰渡香名江', color: '#6f91a8', line: '制作人，今天也请多关照。',
+    portrait: './npc-portraits/hkne/冰渡香名江_温柔微笑_000-002.png',
+    keyArt: './assets/ui/key/hkne.jpg',
+  },
 ];
 const byId = new Map(IDOLS.map(idol => [idol.id, idol]));
 const $ = id => document.getElementById(id);
@@ -43,17 +48,20 @@ function showIdol(id, { announce = true } = {}) {
   const idol = byId.get(id) || IDOLS[0];
   if (idol.id === cover.current) return;
   cover.current = idol.id;
+  const idolAvatar = idol.portrait || avatar(idol.id);
+  const idolArt = idol.keyArt || idol.portrait || art(idol.id);
+  const idolSprite = idol.sprite || (idol.portrait ? '' : sprite(idol.id));
   const card = $('gpCover');
   card?.style.setProperty('--gk-idol', idol.color);
-  card?.style.setProperty('--chip-img', `url('${avatar(idol.id)}')`);
+  card?.style.setProperty('--chip-img', `url('${idolAvatar}')`);
   document.documentElement.style.setProperty('--gk-idol', idol.color);
-  document.documentElement.style.setProperty('--gk-sd', `url('${sprite(idol.id)}')`);
+  document.documentElement.style.setProperty('--gk-sd', idolSprite ? `url('${idolSprite}')` : 'none');
   const host = $('gpCoverArt');
   if (host) {
     let image = host.querySelector(`img[data-id="${idol.id}"]`);
     if (!image) {
       image = new Image();
-      image.dataset.id = idol.id; image.alt = ''; image.className = 'gp-cover-img'; image.decoding = 'async'; image.src = art(idol.id);
+      image.dataset.id = idol.id; image.alt = ''; image.className = 'gp-cover-img'; image.decoding = 'async'; image.src = idolArt;
       host.append(image);
     }
     const reveal = () => requestAnimationFrame(() => {
@@ -66,7 +74,7 @@ function showIdol(id, { announce = true } = {}) {
   $('gpCoverName').textContent = idol.name;
   $('gpCoverLine').textContent = idol.line;
   const nowName = $('gpChatNowName'); if (nowName) nowName.textContent = idol.name;
-  const nowImg = $('gpChatNowImg'); if (nowImg) nowImg.src = avatar(idol.id);
+  const nowImg = $('gpChatNowImg'); if (nowImg) nowImg.src = idolAvatar;
   document.querySelectorAll('.gp-idol').forEach(button => {
     const active = button.dataset.id === idol.id;
     button.classList.toggle('is-active', active);
@@ -87,9 +95,10 @@ function buildPicker() {
   if (!host) return;
   IDOLS.forEach((idol, index) => {
     const button = document.createElement('button');
+    const idolAvatar = idol.portrait || avatar(idol.id);
     button.type = 'button'; button.className = 'gp-idol'; button.dataset.id = idol.id; button.setAttribute('role', 'radio');
     button.style.cssText = `--c:${idol.color};--n:${index}`;
-    button.innerHTML = `<img src="${avatar(idol.id)}" alt="" width="52" height="52" loading="lazy" decoding="async"><span>${idol.name.length > 4 ? idol.name.slice(0, 2) + idol.name.slice(-2) : idol.name}</span>`;
+    button.innerHTML = `<img src="${idolAvatar}" alt="" width="52" height="52" loading="lazy" decoding="async"><span>${idol.label || (idol.name.length > 4 ? idol.name.slice(0, 2) + idol.name.slice(-2) : idol.name)}</span>`;
     button.setAttribute('aria-label', idol.name);
     button.addEventListener('click', () => showIdol(idol.id));
     button.addEventListener('keydown', event => {

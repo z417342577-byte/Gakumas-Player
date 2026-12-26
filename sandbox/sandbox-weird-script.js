@@ -4,6 +4,7 @@ import { normalizeBeatShot } from '../beat-protocol.js?v=beat-action-keep-v1';
 import '../beat-background-routing.js';
 import { GAKUMAS_EXPAND_STYLE } from './gakumas-expand-style.js';
 import { irodoriCaptionPrompt } from '../irodori-tts.js?v=producer-voice-v1';
+import { BEAT_TRANSLATION_RULES } from '../beat-translation.js?v=20261217-beat-translation-v1';
 
 export const WEIRD_SCRIPT_MODE = Object.freeze({ FULL: 'full', EXPAND: 'expand', DIRECT: 'direct' });
 
@@ -70,6 +71,10 @@ function beatOutputRules(hasJapaneseTranslation = false, { producerVoice = true,
       : `${voiceTargets}开口的 Beat 必须同时写两段，顺序固定：<display lang="${lang.langAttr}">玩家看到的${lang.name}台词</display><tts lang="ja">给语音朗读的日语</tts>。`,
     producerRule,
     `display 的 lang 必须是 ${lang.langAttr}，内容必须全部使用${lang.name}；tts 的 lang 必须是 ja，内容是和这句台词意思对应的日语。不要把非日语写进 tts，不要省略 lang，不要写成 <tts>日语</tts>。`,
+    ...(!hasJapaneseTranslation && ['zh', 'zh-tw'].includes(lang.id) ? [
+      'display 必须是对应日文 tts 的严格中文译文，并逐条遵守以下规则：',
+      ...BEAT_TRANSLATION_RULES,
+    ] : []),
     `旁白和没有台词的纯动作 Beat 只写 <display lang="${lang.langAttr}">（同样使用${lang.name}）。`,
     'speaker 和 look 只能使用这些登记 id，不要用罗马音，也不要自造英文名。',
     'kotone=藤田琴音；mao=有村麻央；rinami=姬崎莉波；hski=花海咲季；hume=花海佑芽；ssmk=紫云清夏；kllj=葛城莉莉娅；jsna=十王星南；hmsz=秦谷美铃；atbm=雨夜燕；ttmr=月村手毬；kcna=仓本千奈；shro=筱泽广；krnh=贺阳燐羽；nasr=亚纱里老师；hkne=冰渡香名江。',

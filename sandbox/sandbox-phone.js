@@ -10,7 +10,7 @@ export const SANDBOX_PHONE_MUSIC_CDN = 'https://pub-cfdeb8f85de84d8193695eca002e
 
 export const SANDBOX_PHONE_IDOLS = [
   '藤田琴音', '有村麻央', '姬崎莉波', '花海咲季', '花海佑芽', '紫云清夏',
-  '葛城莉莉娅', '十王星南', '秦谷美铃', '雨夜燕', '月村手毬', '仓本千奈', '筱泽广', '贺阳燐羽', '亚纱里老师',
+  '葛城莉莉娅', '十王星南', '秦谷美铃', '雨夜燕', '月村手毬', '仓本千奈', '筱泽广', '贺阳燐羽', '冰渡香名江', '亚纱里老师',
 ];
 
 export const PHONE_IDOL_PROFILES = Object.freeze({
@@ -28,6 +28,7 @@ export const PHONE_IDOL_PROFILES = Object.freeze({
   秦谷美铃: Object.freeze({ avatar: './assets/ui/avatar/hmsz.webp', color: '#7b93db', handle: 'misuzu_hataya', verified: true }),
   雨夜燕: Object.freeze({ avatar: './assets/ui/avatar/atbm.webp', color: '#5c6ea8', handle: 'tsubame_amaya', verified: true }),
   贺阳燐羽: Object.freeze({ avatar: '', color: '#7a5c8f', handle: 'rinha_kaya', verified: true }),
+  冰渡香名江: Object.freeze({ avatar: './npc-portraits/hkne/冰渡香名江_温柔微笑_000-002.png', art: './assets/ui/key/hkne.jpg', color: '#6f91a8', handle: 'kanae_hiwatari', verified: true }),
   亚纱里老师: Object.freeze({ avatar: '', color: '#6b8e78', handle: 'asari_sensei', verified: true }),
 });
 
